@@ -1,4 +1,4 @@
-import { details, missing, label, barcodeKind } from './details.js?v=15';
+import { details, missing, label, barcodeKind } from './details.js?v=16';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -137,8 +137,8 @@ const other = () => { const o = Object.keys(members).filter(id => id !== session
 async function all(path) { const rows = []; for (;;) { const part = await api(path + '&limit=1000&offset=' + rows.length); rows.push(...part); if (part.length < 1000) return rows; } }
 const bothSkipped = p => { const all = Object.keys(members); return p.status === 'review' && all.length > 0 && all.every(id => (p.skipped_by || []).includes(id)); };
 async function nothingLeft() {
-  show('empty', true); $('more').textContent = $('waiting').textContent = ''; show('takeback', false); show('to-dups', false);
-  try { const p = await rpc('progress'); if (!product) { $('more').textContent = (p.later ? 'Products from decided duplicates appear here by themselves. ' : '') + (p.duplicates ? num(p.duplicates) + ' duplicates are ready now.' : ''); show('to-dups', p.duplicates > 0); } } catch { /* only extra information */ }
+  show('empty', true); $('coming').textContent = $('waiting').textContent = ''; show('takeback', false); show('to-dups', false);
+  try { const p = await rpc('progress'); if (!product) { $('coming').textContent = (p.later ? 'Products from decided duplicates appear here by themselves. ' : '') + (p.duplicates ? num(p.duplicates) + ' duplicates are ready now.' : ''); show('to-dups', p.duplicates > 0); } } catch { /* only extra information */ }
   try { const n = (await all('/rest/v1/products?select=status,skipped_by&status=eq.review&dup_of=is.null&skipped_by=neq.{}&order=id')).filter(p => p.skipped_by.includes(session.user) && !bothSkipped(p)).length; if (n && !product) { $('waiting').textContent = n + (n === 1 ? ' product you skipped is' : ' products you skipped are') + ' waiting for ' + other() + '.'; show('takeback', true); } } catch { /* only extra information */ }
 }
 async function next() {
@@ -151,7 +151,7 @@ async function next() {
     product = p; lastKeep = Date.now();
     $('price').textContent = p.price == null ? 'Not set' : 'Rs ' + Number(p.price).toFixed(2); const own = barcodeKind(p.barcode) === 'inhouse'; $('code').textContent = p.barcode ? p.barcode + (own ? ' (in-house code)' : '') : 'None';
     $('google').hidden = !p.barcode || own; $('google').href = 'https://www.google.com/search?q=' + encodeURIComponent(p.barcode || ''); $('gimg').href = 'https://www.google.com/search?udm=2&q=' + encodeURIComponent([own ? '' : p.barcode, sugg[0]?.name || p.old_name].filter(Boolean).join(' '));
-    $('sales').replaceChildren(...(p.info ? pairs([['Sold in 12 months', p.info.q12 || 0], ['Stock in Odoo', p.info.stock || 0], ...saleFacts(p.info)]) : [])); lookAlikes(p);
+    $('sales').replaceChildren(...(p.info ? pairs([['Sold in 12 months', p.info.q12 || 0], ['Stock in Odoo', p.info.stock || 0], ['Sold in all', p.info.all || 0], ['Added to Odoo', p.info.made ? when(p.info.made) : 'Not known'], ['Last sold', p.info.last ? when(p.info.last) + ' at ' + p.info.last.slice(11) + ' (' + ago(p.info.last) + ')' : 'Never'], ...(p.info.last ? [['Sold at', p.info.shop + ', for ' + money(p.info.paid)]] : [])]) : [])); lookAlikes(p);
     const from = (p.skipped_by || []).filter(id => id !== session.user); show('passed', from.length > 0); $('passed').textContent = from.length ? (members[from.at(-1)] || 'Someone') + ' skipped this one and passed it to you.' : '';
     $('note').value = ''; document.querySelector('details').open = false;
     const choice = (title, name, use) => {
