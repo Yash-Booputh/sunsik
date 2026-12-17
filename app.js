@@ -1,4 +1,4 @@
-import { details, missing, label, barcodeKind } from './details.js?v=11';
+import { details, missing, label, barcodeKind } from './details.js?v=12';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -135,7 +135,8 @@ setInterval(() => { if (!document.hidden) checkVersion(); }, 180000);
 const other = () => { const o = Object.keys(members).filter(id => id !== session?.user); return o.length === 1 ? members[o[0]] : 'someone else'; };
 const bothSkipped = p => { const all = Object.keys(members); return p.status === 'review' && all.length > 0 && all.every(id => (p.skipped_by || []).includes(id)); };
 async function nothingLeft() {
-  show('empty', true); $('waiting').textContent = ''; show('takeback', false);
+  show('empty', true); $('more').textContent = $('waiting').textContent = ''; show('takeback', false); show('to-dups', false);
+  try { const p = await rpc('progress'); if (!product) { $('more').textContent = (p.later ? num(p.later) + ' more products are coming. They appear here by themselves. ' : '') + (p.duplicates ? num(p.duplicates) + ' duplicates are ready now.' : ''); show('to-dups', p.duplicates > 0); } } catch { /* only extra information */ }
   try { const n = (await api('/rest/v1/products?select=status,skipped_by&status=eq.review&limit=10000')).filter(p => p.skipped_by.includes(session.user) && !bothSkipped(p)).length; if (n && !product) { $('waiting').textContent = n + (n === 1 ? ' product you skipped is' : ' products you skipped are') + ' waiting for ' + other() + '.'; show('takeback', true); } } catch { /* only extra information */ }
 }
 async function next() {
@@ -324,7 +325,7 @@ $('login').onsubmit = async e => {
 };
 $('logout').onclick = async () => { try { await api('/auth/v1/logout?scope=local', { method: 'POST' }); } catch { /* log out here anyway */ } save(null); start(); };
 $('approve').onclick = () => decide('approve', 'Approved'); $('needs').onclick = () => decide('needs_photo', 'Sent for a shop photo'); $('skip').onclick = () => decide('skip', (product?.skipped_by || []).some(id => id !== session.user) ? 'You both skipped it. It is now in Skipped.' : 'Skipped. It goes to ' + other() + '.');
-$('name').oninput = buttons; $('image').onchange = () => setPhoto($('image').value.trim()); $('again').onclick = next; $('takeback').onclick = async () => { try { await rpc('take_back_skipped'); await next(); } catch (e) { problem(e); } };
+$('name').oninput = buttons; $('image').onchange = () => setPhoto($('image').value.trim()); $('again').onclick = next; $('to-dups').onclick = () => tab('dups'); $('takeback').onclick = async () => { try { await rpc('take_back_skipped'); await next(); } catch (e) { problem(e); } };
 $('tab-review').onclick = () => tab('review'); $('tab-done').onclick = () => tab('done'); $('tab-progress').onclick = () => tab('progress'); $('tab-dups').onclick = () => tab('dups'); $('tab-skipped').onclick = () => tab('skipped'); $('only').onchange = () => { shown = 60; done(); }; $('more').onclick = () => { shown += 60; done(); }; $('d-close').onclick = () => $('detail').close();
 $('add').onclick = () => $('file').click(); $('file').onchange = () => { openCrop($('file').files[0]); $('file').value = ''; };
 addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (f && !$('review').hidden) { e.preventDefault(); openCrop(f); } });
@@ -332,5 +333,5 @@ for (const t of ['dragover', 'drop']) addEventListener(t, e => { e.preventDefaul
 $('find').oninput = () => { clearTimeout(done.t); done.t = setTimeout(done, 300); };
 for (const ev of ['pointerdown', 'keydown', 'pointermove', 'scroll']) addEventListener(ev, active, { passive: true });
 const net = () => show('offline', !navigator.onLine); addEventListener('online', net); addEventListener('offline', net); net();
-setInterval(() => { if (session && !document.hidden) refreshCounts(); }, 30000);
+setInterval(() => { if (session && !document.hidden) { if (!$('review').hidden && !$('empty').hidden && !product) next(); else refreshCounts(); } }, 30000);
 start();
