@@ -1,4 +1,4 @@
-import { details, missing, label, barcodeKind } from './details.js?v=17';
+import { details, missing, label, barcodeKind } from './details.js?v=18';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -35,9 +35,9 @@ const rpc = (name, args = {}) => api('/rest/v1/rpc/' + name, { method: 'POST', b
 
 function setPhoto(url) {
   const img = $('photo'); img.hidden = true; img.dataset.ok = ''; img.removeAttribute('src');
-  $('photo-msg').textContent = url ? 'Loading the photo...' : 'No photo found';
+  $('photo-msg').textContent = url ? 'Loading the photo...' : 'No photo yet';
   if (url && /^https:\/\//.test(url)) { img.dataset.url = url; img.src = url; } else { img.dataset.url = ''; if (url) $('photo-msg').textContent = 'The link must start with https://'; }
-  buttons();
+  markFound(); buttons();
 }
 $('photo').onload = () => { $('photo').dataset.ok = '1'; show('photo', true); $('photo-msg').textContent = ''; buttons(); };
 $('photo').onerror = () => { if ($('photo').dataset.url) $('photo-msg').textContent = 'This photo will not open'; buttons(); };
@@ -153,6 +153,20 @@ async function addPhoto(file) {
     $('err').textContent = /released to someone else/.test(e.message) ? 'You were away for a while and someone else may have this product now. Press Skip to get the next one.' : e.message;
   }
 }
+// Photos found on Google for this product. One click uses a photo; ones that do not open are left out.
+function foundPhotos(list) {
+  const box = $('found-list'); box.replaceChildren(); show('found', false); $('card').classList.remove('has-found');
+  for (const f of (Array.isArray(list) ? list : []).slice(0, 4)) {
+    if (!/^https:\/\//.test(f.i || '')) continue;
+    const b = document.createElement('button'), im = document.createElement('img'); b.type = 'button'; b.dataset.url = f.i; b.title = f.t || ''; im.alt = f.t || 'Photo found online'; b.append(im); b.hidden = true; box.append(b);
+    im.onload = () => { if (!b.isConnected) return; b.hidden = false; show('found', true); $('card').classList.add('has-found'); markFound(); }; im.onerror = () => { b.remove(); }; im.src = f.i;
+    b.onclick = () => {
+      if (busy) return; source = /^https:\/\//.test(f.p || '') ? f.p : null; $('image').value = ''; setPhoto(f.i);
+      const l = $('label'); l.className = 'likely'; l.textContent = 'Photo from Google, check it is the same product'; if (source) { const k = document.createElement('a'); k.href = source; k.target = '_blank'; k.rel = 'noopener noreferrer'; k.textContent = new URL(source).hostname.replace('www.', ''); l.append(' · ', k); }
+    };
+  }
+}
+function markFound() { const on = $('photo').dataset.url, any = [...$('found-list').children].some(b => b.dataset.url === on); for (const b of $('found-list').children) b.setAttribute('aria-pressed', b.dataset.url === on); $('found-title').textContent = any || !on ? 'Photos from Google, click the right one' : 'More photos from Google'; }
 function useSuggestion(s) {
   $('name').value = s?.name || product.old_name; source = s?.source_url || null; $('image').value = '';
   const l = $('label'); l.className = s ? s.confidence : 'none';
@@ -194,7 +208,7 @@ async function next() {
     };
     $('options').replaceChildren(choice('Original name', p.old_name, () => { $('name').value = p.old_name; }),
       ...sugg.map((s, i) => choice(sugg.length > 1 ? 'Suggestion ' + (i + 1) : 'Suggested name', s.name, () => { if (sugg.length > 1) useSuggestion(s); else $('name').value = s.name; })));
-    useSuggestion(sugg[0]);
+    useSuggestion(sugg[0]); foundPhotos(sugg[0]?.photos);
     if (p.new_name) {                              // opened again: start from what was saved last time
       $('name').value = p.new_name; $('note').value = p.note || '';
       if (p.image_url) { source = p.source_url; setPhoto(p.image_url); }
