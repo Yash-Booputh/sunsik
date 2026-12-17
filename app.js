@@ -1,4 +1,4 @@
-import { details, missing, label, barcodeKind } from './details.js?v=18';
+import { details, missing, label, barcodeKind } from './details.js?v=19';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -253,9 +253,9 @@ async function progress() {
   const p = await rpc('progress'), left = p.total - p.done, fill = (id, rows) => $(id).replaceChildren(...rows.flatMap(([name, what, n]) => { const t = document.createElement('dt'), s = document.createElement('small'), d = document.createElement('dd'); t.textContent = name; s.textContent = what; t.append(s); d.textContent = num(n); return [t, d]; }));
   $('total-text').textContent = num(p.done) + ' of ' + num(p.total) + ' done, ' + num(left) + ' left'; $('total-bar').style.width = Math.max(1, p.done / p.total * 100) + '%'; show('tab-progress', true);
   $('p-title').textContent = num(left) + ' products left'; $('p-sub').textContent = num(p.done) + ' of ' + num(p.total) + ' are done (' + (p.done / p.total * 100).toFixed(1) + '%).';
-  $('left').textContent = num(p.review); $('nskipped').textContent = num(p.skipped); $('sorted').textContent = num(p.sorted);
+  $('left').textContent = num(p.review - (p.quick || 0)); $('nquick').textContent = num(p.quick || 0); $('nskipped').textContent = num(p.skipped); $('sorted').textContent = num(p.sorted);
   $('counts').textContent = num(p.auto) + ' added automatically, ' + num(p.sorted - p.auto - p.needs_photo) + ' approved by us, ' + num(p.needs_photo) + ' need a photo, ' + num(p.in_odoo) + ' in Odoo';
-  fill('p-left', [['Review', 'Names and photos, ready for you now', p.review], ['Duplicates', 'Extra copies, choose which one to keep', p.duplicates], ['Skipped by both', 'Waiting on the Skipped screen', p.skipped], ['Needs a photo', 'Find them in Sorted', p.needs_photo], ['Not in Review yet', 'Waiting for a duplicate decision, or till services like printing', p.later], ['Unused, no stock', 'No sale in 12 months. Archive after you agree to the list', p.unused_no_stock], ['Unused, stock shown', 'No sale in 12 months. The shop must look on the shelf', p.unused_with_stock]]);
+  fill('p-left', [['Quick check', 'Already matched, 12 on one page', p.quick || 0], ['Review', 'Names and photos, one by one', p.review - (p.quick || 0)], ['Duplicates', 'Extra copies, choose which one to keep', p.duplicates], ['Skipped by both', 'Waiting on the Skipped screen', p.skipped], ['Needs a photo', 'Find them in Sorted', p.needs_photo], ['Not in Review yet', 'Waiting for a duplicate decision, or till services like printing', p.later], ['Unused, no stock', 'No sale in 12 months. Archive after you agree to the list', p.unused_no_stock], ['Unused, stock shown', 'No sale in 12 months. The shop must look on the shelf', p.unused_with_stock]]);
   fill('p-done', [['Name and photo sorted', 'Approved here', p.named], ['Extra copies sorted', 'Will be archived', p.merged], ['Changed in Odoo', 'Nothing changes there until you agree', p.in_odoo]]);
   fill('p-issues', [['Same name, different barcode', 'Groups that may be duplicates', p.same_name], ['Stock below zero', 'Products to count in the shop', p.minus_stock], ['No barcode', 'Products', p.no_barcode], ['Price of Rs 1 or less', 'Products. Some are normal, like vouchers', p.low_price]]);
 }
@@ -376,14 +376,43 @@ async function dupList() {
 $('dup-keep').onclick = () => decideDup('merge', fromReview ? 'Saved. The other copy will be archived later.' : 'Saved. The copy you kept goes to Review for its name and photo.'); $('dup-diff').onclick = () => decideDup('different', fromReview ? 'Saved as different products.' : 'Saved. Both go to Review for their name and photo.'); $('dup-skip').onclick = () => decideDup('skip', 'Skipped. It goes to ' + other() + '.');
 $('dup-again').onclick = () => nextDup(); $('dup-back').onclick = async () => { try { await rpc('take_back_dups'); await nextDup(); } catch (e) { $('dup-wait').textContent = e.message; } };
 $('dup-done').ontoggle = () => { if ($('dup-done').open) dupList(); };
-function tab(which) { if (which !== 'dups') fromReview = false; for (const t of ['review', 'dups', 'done', 'skipped', 'progress']) { show(t, t === which); t === which ? $('tab-' + t).setAttribute('aria-current', 'page') : $('tab-' + t).removeAttribute('aria-current'); } if (which === 'dups') { nextDup(); refreshCounts(); } else if (which === 'done') done(); else if (which === 'skipped') { skipped(); refreshCounts(); } else if (which === 'progress') refreshCounts(); else if (!product) next(); else refreshCounts(); }
+// Quick check: up to 12 products on one page, all locked for this person. Only the ones marked "Not right" go to Review.
+let quick = [], quickBusy = false, quickKeep = 0;
+function quickButton() { const bad = quick.filter(q => q.bad).length, ok = quick.length - bad; $('q-ok').textContent = bad === 0 ? 'All right, approve ' + ok : ok === 0 ? 'Send ' + bad + ' to Review' : 'Approve ' + ok + ', send ' + bad + ' to Review'; $('q-ok').disabled = quickBusy; }
+function quickCard(q) {
+  const card = document.createElement('article'), pic = document.createElement('button'), im = document.createElement('img'), old = document.createElement('small'), name = document.createElement('textarea'), foot = document.createElement('div'), price = document.createElement('span'), wrong = document.createElement('button');
+  const mark = (on, why) => { q.bad = on; card.classList.toggle('bad', on); wrong.setAttribute('aria-pressed', on); wrong.textContent = on ? why || 'Goes to Review' : 'Not right'; quickButton(); };
+  card.className = 'q-card'; pic.className = 'q-pic'; pic.type = wrong.type = 'button'; pic.setAttribute('aria-label', 'Bigger photo'); name.rows = 2; name.maxLength = 200; name.value = q.name; name.setAttribute('aria-label', 'Final name'); foot.className = 'q-foot'; wrong.className = 'q-bad';
+  old.textContent = q.old; old.title = q.old; price.textContent = q.price == null ? '' : 'Rs ' + (+q.price).toFixed(0); name.oninput = () => { q.name = name.value; };
+  if (q.image) { im.alt = ''; im.onerror = () => { if (card.isConnected) mark(true, 'Photo missing'); }; im.src = q.image; pic.append(im); pic.onclick = () => { $('zoom-img').src = q.image; $('zoom').showModal(); }; } else { pic.textContent = 'No photo yet'; pic.disabled = true; }
+  wrong.onclick = () => mark(!q.bad); foot.append(price, wrong); card.append(pic, old, name, foot); mark(false); return card;
+}
+async function nextQuick() {
+  if (quickBusy || !session) return; $('q-err').textContent = ''; show('q-empty', false);
+  try {
+    quick = await rpc('claim_quick'); quickKeep = Date.now(); show('q-page', quick.length > 0);
+    $('q-list').replaceChildren(...quick.map(quickCard)); quickButton(); scrollTo(0, 0);
+    if (!quick.length) { $('q-wait').textContent = 'New ones appear here when they are ready.'; show('q-empty', true); }
+  } catch (e) { if (session) { show('q-page', false); show('q-empty', true); $('q-wait').textContent = e.message; } }
+}
+$('q-ok').onclick = async () => {
+  if (quickBusy || !quick.length) return; const sent = quick; if (sent.some(q => !q.bad && !q.name.trim())) { $('q-err').textContent = 'One name is empty. Type a name, or press Not right.'; return; }
+  quickBusy = true; quickButton(); $('q-err').textContent = '';
+  try {
+    const saved = await rpc('decide_quick', { p_items: sent.map(q => ({ id: q.id, ok: !q.bad, name: q.name })) }), ok = sent.filter(q => !q.bad && saved.includes(q.id)).length, lost = sent.length - saved.length;
+    toast(ok + ' approved' + (lost ? ', ' + lost + ' were already done by someone else' : ''), saved.length ? async () => { try { await rpc('undo_quick', { p_ids: saved }); quickBusy = false; tab('quick'); } catch (e) { toast(e.message); } } : null);
+    quickBusy = false; if (newer) { sessionStorage.setItem('sunsik-tab', 'quick'); sessionStorage.setItem('sunsik-v', newer); location.reload(); return; } await nextQuick(); refreshCounts();
+  } catch (e) { quickBusy = false; quickButton(); $('q-err').textContent = e.status === 0 ? e.message + ' Press the button again, nothing is saved twice.' : e.message; }
+};
+$('q-again').onclick = nextQuick; $('q-review').onclick = () => tab('review'); $('tab-quick').onclick = () => tab('quick'); $('zoom-close').onclick = () => $('zoom').close();
+function tab(which) { if (which !== 'dups') fromReview = false; if (which !== 'quick' && quick.length) { quick = []; show('q-page', false); rpc('leave_quick').catch(() => {}); } for (const t of ['review', 'quick', 'dups', 'done', 'skipped', 'progress']) { show(t, t === which); t === which ? $('tab-' + t).setAttribute('aria-current', 'page') : $('tab-' + t).removeAttribute('aria-current'); } if (which === 'quick') { nextQuick(); refreshCounts(); } else if (which === 'dups') { nextDup(); refreshCounts(); } else if (which === 'done') done(); else if (which === 'skipped') { skipped(); refreshCounts(); } else if (which === 'progress') refreshCounts(); else if (!product) next(); else refreshCounts(); }
 async function start() {
-  show('login', !session); show('nav', !!session); show('review', false); show('done', false); show('skipped', false); show('dups', false); show('progress', false); show('tab-progress', false); product = dup = null;
+  show('login', !session); show('nav', !!session); show('review', false); show('done', false); show('skipped', false); show('dups', false); show('quick', false); quick = []; show('progress', false); show('tab-progress', false); product = dup = null;
   if (!session) return $('email').focus();
   try { members = Object.fromEntries((await api('/rest/v1/members?select=user_id,name')).map(m => [m.user_id, m.name])); } catch { /* names are optional */ }
-  if (session) tab('review');
+  if (session) { const back = sessionStorage.getItem('sunsik-tab'); sessionStorage.removeItem('sunsik-tab'); tab(back === 'quick' ? 'quick' : 'review'); }
 }
-function active() { if (product && !busy && session && Date.now() - lastKeep > 60000) { lastKeep = Date.now(); rpc('keep_lock', { p_id: product.id }).catch(() => { lastKeep = 0; }); } }
+function active() { if (quick.length && !quickBusy && session && Date.now() - quickKeep > 120000) { quickKeep = Date.now(); rpc('claim_quick').catch(() => { quickKeep = 0; }); } if (product && !busy && session && Date.now() - lastKeep > 60000) { lastKeep = Date.now(); rpc('keep_lock', { p_id: product.id }).catch(() => { lastKeep = 0; }); } }
 
 $('login').onsubmit = async e => {
   e.preventDefault(); $('login-error').textContent = ''; const b = $('login').querySelector('button'); b.disabled = true;
