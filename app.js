@@ -1,4 +1,4 @@
-import { details, missing, label, barcodeKind } from './details.js?v=23';
+import { details, missing, label, barcodeKind } from './details.js?v=24';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -132,16 +132,19 @@ $('recrop').onclick = async () => {
   else if (product?.id === id) openCrop(blob);
 };
 
+async function shrink(file) {
+  let bmp; try { bmp = await createImageBitmap(file); } catch { throw new Fail('This file is not a photo the page can open. Try a JPG or PNG.'); }
+  if (Math.max(bmp.width, bmp.height) < 180 || Math.min(bmp.width, bmp.height) < 40) { bmp.close(); throw new Fail('This photo is too small and would look blurry. Open the photo bigger on Google first, then copy it.'); }
+  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+  const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(bmp, 0, 0, cv.width, cv.height); bmp.close();
+  const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .88)); if (!blob) throw new Fail('The photo could not be read. Try another one.'); return blob;
+}
 // Shrinks the photo, then saves it under this product. The database refuses it if someone else has the product open.
 async function addPhoto(file) {
   if (!file || busy || !product) return;
   const p = product; busy = true; buttons(); $('err').textContent = ''; const before = $('photo-msg').textContent; $('photo-msg').textContent = 'Adding the photo...';
   try {
-    let bmp; try { bmp = await createImageBitmap(file); } catch { throw new Fail('This file is not a photo the page can open. Try a JPG or PNG.'); }
-    if (Math.max(bmp.width, bmp.height) < 180 || Math.min(bmp.width, bmp.height) < 40) throw new Fail('This photo is too small and would look blurry. Open the photo bigger on Google first, then copy it.');
-    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
-    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(bmp, 0, 0, cv.width, cv.height); bmp.close();
-    const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .88)); if (!blob) throw new Fail('The photo could not be read. Try another one.');
+    const blob = await shrink(file);
     if (!await rpc('keep_lock', { p_id: p.id })) throw new Fail('This product was released to someone else');
     lastKeep = Date.now();
     const path = p.id + '/' + crypto.randomUUID() + '.jpg';
@@ -379,20 +382,26 @@ $('dup-keep').onclick = () => decideDup('merge', fromReview ? 'Saved. The other 
 $('dup-again').onclick = () => nextDup(); $('dup-back').onclick = async () => { try { await rpc('take_back_dups'); await nextDup(); } catch (e) { $('dup-wait').textContent = e.message; } };
 $('dup-done').ontoggle = () => { if ($('dup-done').open) dupList(); };
 // Quick check: up to 12 products on one page, all locked for this person. Only the ones marked "Not right" go to Review.
-let quick = [], quickBusy = false, quickKeep = 0;
-function quickButton() { const bad = quick.filter(q => q.bad).length, ok = quick.length - bad; $('q-ok').textContent = bad === 0 ? 'All right, approve ' + ok : ok === 0 ? 'Send ' + bad + ' to Review' : 'Approve ' + ok + ', send ' + bad + ' to Review'; $('q-ok').disabled = quickBusy; }
+let quick = [], quickBusy = false, quickKeep = 0, quickTarget = null;
+function quickButton() { const bad = quick.filter(q => q.bad).length, ok = quick.length - bad; $('q-ok').textContent = bad === 0 ? 'All right, approve ' + ok : ok === 0 ? 'Send ' + bad + ' to Review' : 'Approve ' + ok + ', send ' + bad + ' to Review'; $('q-ok').disabled = quickBusy || quick.some(q => q.adding); }
 function quickCard(q) {
-  const card = document.createElement('article'), pic = document.createElement('button'), im = document.createElement('img'), old = document.createElement('small'), name = document.createElement('textarea'), foot = document.createElement('div'), price = document.createElement('span'), wrong = document.createElement('button'), note = document.createElement('em');
-  const mark = (on, why) => { q.bad = on; card.classList.toggle('bad', on); wrong.setAttribute('aria-pressed', on); wrong.textContent = on ? why || 'Goes to Review' : 'Not right'; quickButton(); };
+  const card = document.createElement('article'), pic = document.createElement('button'), im = document.createElement('img'), old = document.createElement('small'), name = document.createElement('textarea'), foot = document.createElement('div'), price = document.createElement('span'), wrong = document.createElement('button'), note = document.createElement('em'), gl = document.createElement('a');
+  const mark = (on, why) => { q.bad = on; q.why = on ? why || '' : null; card.classList.toggle('bad', on); wrong.setAttribute('aria-pressed', on); wrong.textContent = on ? why || 'Goes to Review' : 'Not right'; quickButton(); };
   card.className = 'q-card'; pic.className = 'q-pic'; pic.type = wrong.type = 'button'; pic.setAttribute('aria-label', 'Bigger photo'); name.rows = 2; name.maxLength = 200; name.value = q.name; name.setAttribute('aria-label', 'Final name'); foot.className = 'q-foot'; wrong.className = 'q-bad';
   old.textContent = q.old; old.title = q.old; note.className = 'q-note'; note.textContent = note.title = q.note || ''; price.textContent = q.price == null ? '' : 'Rs ' + (+q.price).toFixed(0); name.oninput = () => { q.name = name.value; };
-  if (q.image) { im.alt = ''; im.onerror = () => { if (card.isConnected) mark(true, 'Photo missing'); }; im.src = q.image; pic.append(im); pic.onclick = () => { $('zoom-img').src = q.image; $('zoom').showModal(); }; } else { pic.textContent = 'No photo yet'; pic.disabled = true; }
-  wrong.onclick = () => mark(!q.bad); foot.append(price, wrong); card.append(pic, old, note, name, foot); mark(false); return card;
+  gl.className = 'q-g'; gl.textContent = 'Google'; gl.target = '_blank'; gl.rel = 'noopener noreferrer'; gl.href = 'https://www.google.com/search?udm=2&q=' + encodeURIComponent(q.name || q.old); gl.title = 'Find a photo, copy it, then click the photo box here and press Ctrl+V';
+  q.card = card; q.mark = mark; q.pic = pic; q.im = im; im.alt = '';
+  q.show = () => { pic.replaceChildren(); pic.disabled = false; if (q.adding) { pic.textContent = 'Adding...'; return; } if (q.image) { im.src = q.image; pic.append(im); pic.title = 'Click for a bigger photo. To change it, click the name and press Ctrl+V'; } else { pic.textContent = quickTarget === q ? 'Now press Ctrl+V' : 'No photo yet: click, then Ctrl+V'; pic.title = ''; } card.classList.toggle('target', quickTarget === q); };
+  im.onerror = () => { if (card.isConnected && q.image) mark(true, 'Photo missing'); };
+  pic.onclick = () => { if (q.adding) return; if (q.image) { $('zoom-img').src = q.image; $('zoom').showModal(); return; } const was = quickTarget; quickTarget = q; was?.show?.(); q.show(); };
+  name.onfocus = () => { if (quickTarget !== q) { const was = quickTarget; quickTarget = q; was?.show?.(); q.show(); } };
+  q.show();
+  wrong.onclick = () => mark(!q.bad); foot.append(price, gl, wrong); card.append(pic, old, note, name, foot); mark(false); return card;
 }
 async function nextQuick() {
   if (quickBusy || !session) return; $('q-err').textContent = ''; show('q-empty', false);
   try {
-    quick = await rpc('claim_quick'); quickKeep = Date.now(); show('q-page', quick.length > 0);
+    quickTarget = null; quick = await rpc('claim_quick'); quickKeep = Date.now(); show('q-page', quick.length > 0);
     $('q-list').replaceChildren(...quick.map(quickCard)); quickButton(); scrollTo(0, 0);
     if (!quick.length) { $('q-wait').textContent = 'New ones appear here when they are ready.'; show('q-empty', true); }
   } catch (e) { if (session) { show('q-page', false); show('q-empty', true); $('q-wait').textContent = e.message; } }
@@ -401,7 +410,7 @@ $('q-ok').onclick = async () => {
   if (quickBusy || !quick.length) return; const sent = quick; if (sent.some(q => !q.bad && !q.name.trim())) { $('q-err').textContent = 'One name is empty. Type a name, or press Not right.'; return; }
   quickBusy = true; quickButton(); $('q-err').textContent = '';
   try {
-    const saved = await rpc('decide_quick', { p_items: sent.map(q => ({ id: q.id, ok: !q.bad, name: q.name })) }), ok = sent.filter(q => !q.bad && saved.includes(q.id)).length, lost = sent.length - saved.length;
+    const saved = await rpc('decide_quick', { p_items: sent.map(q => ({ id: q.id, ok: !q.bad, name: q.name, ...(q.mine && !q.bad ? { image: q.mine } : {}) })) }), ok = sent.filter(q => !q.bad && saved.includes(q.id)).length, lost = sent.length - saved.length;
     toast(ok + ' approved' + (lost ? ', ' + lost + ' were already done by someone else' : ''), saved.length ? async () => { try { await rpc('undo_quick', { p_ids: saved }); quickBusy = false; tab('quick'); } catch (e) { toast(e.message); } } : null);
     quickBusy = false; if (newer) { sessionStorage.setItem('sunsik-tab', 'quick'); sessionStorage.setItem('sunsik-v', newer); location.reload(); return; } await nextQuick(); refreshCounts();
   } catch (e) { quickBusy = false; quickButton(); $('q-err').textContent = e.status === 0 ? e.message + ' Press the button again, nothing is saved twice.' : e.message; }
@@ -494,7 +503,20 @@ $('approve').onclick = () => decide('approve', 'Approved'); $('needs').onclick =
 $('name').oninput = buttons; $('image').onchange = () => setPhoto($('image').value.trim()); $('again').onclick = next; $('to-dups').onclick = () => tab('dups'); $('takeback').onclick = async () => { try { await rpc('take_back_skipped'); await next(); } catch (e) { problem(e); } };
 $('tab-review').onclick = () => tab('review'); $('tab-done').onclick = () => tab('done'); $('tab-progress').onclick = () => tab('progress'); $('tab-dups').onclick = () => tab('dups'); $('tab-skipped').onclick = () => tab('skipped'); $('only').onchange = () => { shown = 60; done(); }; $('more').onclick = () => { shown += 60; done(); }; $('d-close').onclick = () => $('detail').close();
 $('add').onclick = () => $('file').click(); $('file').onchange = () => { openCrop($('file').files[0]); $('file').value = ''; };
-addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (f && !$('review').hidden) { e.preventDefault(); openCrop(f); } });
+// Quick check: a pasted photo goes to the card that was clicked (or whose name is being typed).
+async function quickPhoto(q, file) {
+  if (!q || q.adding || quickBusy) return; q.adding = true; q.show(); quickButton(); $('q-err').textContent = '';
+  try {
+    const blob = await shrink(file), path = q.id + '/' + crypto.randomUUID() + '.jpg';
+    await api('/storage/v1/object/product-photos/' + path, { method: 'POST', body: blob, headers: { 'Content-Type': 'image/jpeg', 'cache-control': 'max-age=31536000' }, slow: true });
+    q.image = q.mine = URL_ + '/storage/v1/object/public/product-photos/' + path; if (q.why === 'Photo missing') q.mark(false);
+  } catch (e) { $('q-err').textContent = (e.status === 403 || /row-level|policy/i.test(e.message)) ? 'This product was released to someone else. Press Check again for new ones.' : e.message; }
+  q.adding = false; if (q.card.isConnected) q.show(); quickButton();
+}
+addEventListener('paste', e => {
+  if (!$('quick').hidden && quick.length) { const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (!f) return; e.preventDefault();
+    const q = quick.find(x => x.card?.contains(document.activeElement)) || quickTarget; if (!q) { $('q-err').textContent = 'First click the photo box of the product, then press Ctrl+V.'; return; } quickPhoto(q, f); return; }
+ const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (f && !$('review').hidden) { e.preventDefault(); openCrop(f); } });
 for (const t of ['dragover', 'drop']) addEventListener(t, e => { e.preventDefault(); if (t === 'drop' && !$('review').hidden) openCrop([...e.dataTransfer.files].find(f => f.type.startsWith('image/'))); });
 $('find').oninput = () => { clearTimeout(done.t); done.t = setTimeout(done, 300); };
 for (const ev of ['pointerdown', 'keydown', 'pointermove', 'scroll']) addEventListener(ev, active, { passive: true });
