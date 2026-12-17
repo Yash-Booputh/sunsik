@@ -35,3 +35,4 @@ details{margin-top:14px}summary{display:inline-block;cursor:pointer;padding:10px
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .add{width:100%;margin-top:10px}.hint{margin:8px 0 0;font-size:14px;color:var(--soft)}.only{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:8px;font-size:15px}.only input{width:20px;height:20px;margin:0;accent-color:var(--accent)}
 @media(hover:none){.hint{display:none}}
+.find{display:flex;align-items:center;justify-content:center;min-height:48px;border:1px solid var(--line);border-radius:10px;background:#fff;color:inherit;font-weight:600;text-decoration:none}

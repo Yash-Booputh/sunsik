@@ -78,7 +78,7 @@ async function next() {
     const sugg = await api('/rest/v1/suggestions?select=*&order=id&product_id=eq.' + p.id);
     product = p; lastKeep = Date.now();
     $('price').textContent = p.price == null ? 'Not set' : 'Rs ' + Number(p.price).toFixed(2); $('code').textContent = p.barcode || 'None';
-    $('google').hidden = !p.barcode; $('google').href = 'https://www.google.com/search?q=' + encodeURIComponent(p.barcode || ''); $('gname').href = 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(p.old_name);
+    $('google').hidden = !p.barcode; $('google').href = 'https://www.google.com/search?q=' + encodeURIComponent(p.barcode || ''); $('gimg').href = 'https://www.google.com/search?udm=2&q=' + encodeURIComponent([/^97802013[78]/.test(p.barcode || '') ? '' : p.barcode, sugg[0]?.name || p.old_name].filter(Boolean).join(' '));
     $('note').value = ''; document.querySelector('details').open = false;
     const choice = (title, name, use) => {
       const b = document.createElement('button'), t = document.createElement('small'), n = document.createElement('span');
