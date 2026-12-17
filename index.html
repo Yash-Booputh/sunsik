@@ -9,68 +9,57 @@
 <title>Sunsik product check</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23f26b6e'/%3E%3Cpath d='M9 17l5 5 9-12' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Caveat+Brush&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=2">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
-<p class="strip">For the Sunsik team only</p>
 <header>
-  <h1>SUNSIK<svg viewBox="0 0 26 34" aria-hidden="true"><path d="M3 10 11 2M6 18l16-5M5 26l12 4"/></svg></h1>
+  <h1>Sunsik</h1>
   <nav id="nav" hidden>
-    <button id="tab-review" aria-current="page">Review</button>
+    <button id="tab-review" aria-current="page">Review <span id="left"></span></button>
     <button id="tab-done">Done</button>
     <button id="logout">Log out</button>
   </nav>
 </header>
 <div id="offline" role="status" hidden>No internet. Your product is safe, so just wait and try again.</div>
 <main>
-  <form id="login" class="page" hidden>
-    <h2>Hello again</h2>
+  <form id="login" hidden>
+    <h2>Log in</h2>
     <label>Email <input id="email" type="email" autocomplete="username" required></label>
     <label>Password <input id="password" type="password" autocomplete="current-password" required></label>
-    <button class="approve">Log in</button>
+    <button class="primary">Log in</button>
     <p id="login-error" class="error" role="alert"></p>
   </form>
 
   <section id="review" hidden>
-    <div class="hero"><h2>Is this the <u>right one?</u></h2><p>Check the name and the photo, then approve.</p></div>
-    <div id="counts"></div>
-    <p id="who" aria-live="polite"></p>
     <p id="msg" class="error" role="alert"></p>
-    <article id="card" class="page" hidden>
-      <div class="photo">
-        <img id="photo" alt="Suggested photo of the product">
-        <p id="photo-msg"></p>
-        <span id="stamp" aria-hidden="true"></span>
-      </div>
+    <article id="card" hidden>
+      <div class="photo"><img id="photo" alt="Suggested photo of the product"><p id="photo-msg"></p></div>
       <div class="facts">
-        <p class="lbl">Name in Odoo now</p>
-        <p id="old"></p>
-        <p id="meta"></p>
-        <p id="label"></p>
-        <label for="name" class="lbl">New name</label>
+        <label for="name">Name</label>
         <textarea id="name" rows="2" maxlength="200"></textarea>
         <div id="options"></div>
-        <details><summary>Use another photo</summary>
-          <label>Paste the photo's link <input id="image" type="url" placeholder="https://..."></label></details>
-        <label class="lbl" for="note">Note (optional)</label>
-        <input id="note" maxlength="300" placeholder="Anything the shop should know">
-        <p class="links"><a id="source" target="_blank" rel="noopener noreferrer">Open the page it came from</a>
-          <a id="google" target="_blank" rel="noopener noreferrer">Search the barcode</a>
-          <a id="gname" target="_blank" rel="noopener noreferrer">Search the name</a></p>
+        <dl><dt>Was</dt><dd id="old"></dd><dt>Price</dt><dd id="price"></dd><dt>Barcode</dt><dd id="code"></dd></dl>
+        <p id="label"></p>
+        <div class="actions">
+          <button id="approve" class="primary">Approve</button>
+          <button id="needs">Needs a photo</button>
+          <button id="skip">Skip</button>
+        </div>
+        <p id="err" class="error" role="alert"></p>
+        <details><summary>More</summary>
+          <p class="links"><a id="google" target="_blank" rel="noopener noreferrer">Search barcode</a><a id="gname" target="_blank" rel="noopener noreferrer">Search name</a></p>
+          <label>Use another photo <input id="image" type="url" placeholder="Paste a photo link"></label>
+          <label>Note <input id="note" maxlength="300"></label>
+        </details>
       </div>
-      <div class="actions">
-        <button id="approve" class="approve">Approve</button>
-        <button id="needs">Needs a shop photo</button>
-        <button id="skip" class="quiet">Skip for now</button>
-      </div>
-      <p id="err" class="error" role="alert"></p>
     </article>
-    <div id="empty" class="page" hidden><h2>All caught up</h2><p>No products are waiting. The other person may still have one open.</p><button id="again">Check again</button></div>
+    <div id="empty" hidden><h2>Nothing left to check</h2><button id="again">Check again</button></div>
   </section>
 
-  <section id="done" hidden><div class="page"><h2>Done</h2><input id="find" type="search" placeholder="Find a product or barcode" aria-label="Find a product or barcode"><ul id="list"></ul></div></section>
+  <section id="done" hidden><h2>Done</h2><p id="counts"></p><p id="who"></p><input id="find" type="search" placeholder="Find a product or barcode" aria-label="Find a product or barcode"><ul id="list"></ul></section>
 </main>
-<script src="app.js?v=2" type="module"></script>
+<div id="toast" role="status" hidden><span id="toast-text"></span><button id="undo">Undo</button></div>
+<script src="app.js?v=3" type="module"></script>
 </body>
 </html>

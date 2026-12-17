@@ -33,19 +33,20 @@ const rpc = (name, args = {}) => api('/rest/v1/rpc/' + name, { method: 'POST', b
 
 function setPhoto(url) {
   const img = $('photo'); img.hidden = true; img.dataset.ok = ''; img.removeAttribute('src');
-  $('photo-msg').textContent = url ? 'Loading the photo...' : 'No photo found. Paste a link, or ask for a shop photo.';
+  $('photo-msg').textContent = url ? 'Loading the photo...' : 'No photo found';
   if (url && /^https:\/\//.test(url)) { img.dataset.url = url; img.src = url; } else { img.dataset.url = ''; if (url) $('photo-msg').textContent = 'The link must start with https://'; }
   buttons();
 }
 $('photo').onload = () => { $('photo').dataset.ok = '1'; show('photo', true); $('photo-msg').textContent = ''; buttons(); };
-$('photo').onerror = () => { if ($('photo').dataset.url) $('photo-msg').textContent = 'This photo will not open. Paste another link, or ask for a shop photo.'; buttons(); };
+$('photo').onerror = () => { if ($('photo').dataset.url) $('photo-msg').textContent = 'This photo will not open'; buttons(); };
 function buttons() { $('approve').disabled = busy || !$('name').value.trim() || !$('photo').dataset.ok; $('needs').disabled = $('skip').disabled = busy; }
 
 function useSuggestion(s) {
   $('name').value = s?.name || product.old_name; source = s?.source_url || null; $('image').value = '';
   const l = $('label'); l.className = s ? s.confidence : 'none';
-  l.textContent = !s ? 'Nothing found online for this one.' : (s.confidence === 'confirmed' ? 'Confirmed: the barcode is on that page.' : 'Likely: look carefully before approving.') + (s.note ? ' ' + s.note : '');
-  const a = $('source'); a.hidden = !/^https:\/\//.test(source || ''); if (!a.hidden) a.href = source;
+  l.textContent = !s ? 'Nothing found online.' : s.confidence === 'confirmed' ? 'Barcode matches' : 'Not certain, look carefully';
+  if (/^https:\/\//.test(source || '')) { const k = document.createElement('a'); k.href = source; k.target = '_blank'; k.rel = 'noopener noreferrer'; k.textContent = new URL(source).hostname.replace('www.', ''); l.append(' · ', k); }
+  if (s?.note) { const n = document.createElement('small'); n.textContent = s.note; l.append(n); }
   setPhoto(s?.image_url);
 }
 async function next() {
@@ -56,9 +57,9 @@ async function next() {
     const sugg = await api('/rest/v1/suggestions?select=*&order=id&product_id=eq.' + p.id);
     product = p; lastKeep = Date.now();
     $('old').textContent = p.old_name;
-    $('meta').textContent = [p.barcode ? 'Barcode ' + p.barcode : 'No barcode', p.price != null && 'Rs ' + Number(p.price).toFixed(2), p.category].filter(Boolean).join(' · ');
+    $('price').textContent = p.price == null ? 'Not set' : 'Rs ' + Number(p.price).toFixed(2); $('code').textContent = p.barcode || 'None';
     $('google').hidden = !p.barcode; $('google').href = 'https://www.google.com/search?q=' + encodeURIComponent(p.barcode || ''); $('gname').href = 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(p.old_name);
-    $('note').value = ''; $('stamp').className = ''; document.querySelector('details').open = false;
+    $('note').value = ''; document.querySelector('details').open = false;
     $('options').replaceChildren(...(sugg.length > 1 ? sugg.map(s => { const b = document.createElement('button'); b.type = 'button'; b.textContent = s.name; b.onclick = () => useSuggestion(s); return b; }) : []));
     useSuggestion(sugg[0]); show('card', true);
   } catch (e) { problem(e); }
@@ -69,7 +70,7 @@ function problem(e) {
   if (!product) { $('msg').textContent = e.message; show('empty', true); return; }
   $('err').textContent = e.message;
 }
-async function decide(action, stamp) {
+async function decide(action, said) {
   if (busy || !product) return; busy = true; buttons(); $('err').textContent = '';
   const id = product.id;
   const args = { p_id: id, p_action: action, p_name: $('name').value, p_image: action === 'approve' ? $('photo').dataset.url : null, p_source: $('image').value ? null : source, p_note: $('note').value };
@@ -80,20 +81,23 @@ async function decide(action, stamp) {
       const [now] = await api('/rest/v1/products?select=status,decided_by&id=eq.' + id);
       if (now?.status === 'review' || now?.decided_by !== session.user) throw e;
     }
-    if (stamp) { $('stamp').textContent = stamp; $('stamp').className = 'hit'; await new Promise(r => setTimeout(r, 650)); }
+    toast(said, action === 'skip' ? null : id);
     busy = false; await next();
   } catch (e) {
     busy = false; buttons();
     if (/released to someone else/.test(e.message)) { await next(); $('err').textContent = 'You were away for a while, so the last product went back in the queue. Nothing was saved for it.'; } else problem(e);
   }
 }
+function toast(text, undoId) {
+  clearTimeout(toast.t); $('toast-text').textContent = text; $('undo').hidden = !undoId; show('toast', true); toast.t = setTimeout(() => show('toast', false), 6000);
+  $('undo').onclick = async () => { $('undo').hidden = true; try { await rpc('reopen', { p_id: undoId }); toast('Put back in the list'); refreshCounts(); } catch (e) { toast(e.message); } };
+}
 async function refreshCounts() {
   try {
     const rows = await api('/rest/v1/products?select=status,locked_by,locked_until,old_name&limit=10000');
-    const n = s => rows.filter(r => r.status === s).length, out = [], who = [];
-    for (const [k, v] of [['left', n('review')], ['approved', n('approved')], ['need a shop photo', n('needs_photo')], ['in Odoo', n('applied')]]) { const s = document.createElement('div'), b = document.createElement('b'); b.textContent = v; s.append(b, ' ' + k); out.push(s); }
+    const n = s => rows.filter(r => r.status === s).length, who = [];
     for (const r of rows) if (r.locked_by && r.locked_by !== session.user && new Date(r.locked_until) > new Date()) who.push((members[r.locked_by] || 'Someone') + ' is checking: ' + r.old_name.slice(0, 50));
-    $('counts').replaceChildren(...out); $('who').textContent = who.join(' · ');
+    $('left').textContent = n('review'); $('counts').textContent = n('approved') + ' approved, ' + n('needs_photo') + ' need a photo, ' + n('applied') + ' in Odoo'; $('who').textContent = who.join(' · ');
   } catch { /* the main action reports problems */ }
 }
 async function done() {
@@ -103,7 +107,7 @@ async function done() {
     $('list').replaceChildren(...rows.slice(0, 200).map(p => {
       const li = document.createElement('li'), t = document.createElement('div'), s = document.createElement('strong'), m = document.createElement('small'); let i;
       if (p.image_url) { i = document.createElement('img'); i.src = p.image_url; i.alt = ''; i.loading = 'lazy'; } else { i = document.createElement('span'); i.className = 'noimg'; }
-      s.textContent = p.new_name || p.old_name; m.textContent = [{ approved: 'Approved', needs_photo: 'Needs a shop photo', applied: 'In Odoo' }[p.status], members[p.decided_by], 'was: ' + p.old_name, p.note].filter(Boolean).join(' · '); t.append(s, m); li.append(i, t);
+      s.textContent = p.new_name || p.old_name; m.textContent = [{ approved: 'Approved', needs_photo: 'Needs a photo', applied: 'In Odoo' }[p.status], members[p.decided_by], 'was: ' + p.old_name, p.note].filter(Boolean).join(' · '); t.append(s, m); li.append(i, t);
       if (p.status !== 'applied') { const b = document.createElement('button'); b.textContent = 'Undo'; b.onclick = async () => { b.disabled = true; try { await rpc('reopen', { p_id: p.id }); done(); } catch (e) { b.disabled = false; m.textContent = e.message; } }; li.append(b); }
       return li;
     }));
@@ -125,7 +129,7 @@ $('login').onsubmit = async e => {
   catch (x) { $('login-error').textContent = x.status === 400 ? 'Wrong email or password.' : x.message; } finally { b.disabled = false; }
 };
 $('logout').onclick = async () => { try { await api('/auth/v1/logout?scope=local', { method: 'POST' }); } catch { /* log out here anyway */ } save(null); start(); };
-$('approve').onclick = () => decide('approve', 'APPROVED'); $('needs').onclick = () => decide('needs_photo', 'SHOP PHOTO'); $('skip').onclick = () => decide('skip');
+$('approve').onclick = () => decide('approve', 'Approved'); $('needs').onclick = () => decide('needs_photo', 'Sent for a shop photo'); $('skip').onclick = () => decide('skip', 'Skipped');
 $('name').oninput = buttons; $('image').onchange = () => setPhoto($('image').value.trim()); $('again').onclick = next;
 $('tab-review').onclick = () => tab('review'); $('tab-done').onclick = () => tab('done'); $('find').oninput = () => { clearTimeout(done.t); done.t = setTimeout(done, 300); };
 for (const ev of ['pointerdown', 'keydown', 'pointermove', 'scroll']) addEventListener(ev, active, { passive: true });
