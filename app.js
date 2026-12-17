@@ -1,4 +1,4 @@
-import { details, missing, label, barcodeKind } from './details.js?v=21';
+import { details, missing, label, barcodeKind } from './details.js?v=22';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -382,12 +382,12 @@ $('dup-done').ontoggle = () => { if ($('dup-done').open) dupList(); };
 let quick = [], quickBusy = false, quickKeep = 0;
 function quickButton() { const bad = quick.filter(q => q.bad).length, ok = quick.length - bad; $('q-ok').textContent = bad === 0 ? 'All right, approve ' + ok : ok === 0 ? 'Send ' + bad + ' to Review' : 'Approve ' + ok + ', send ' + bad + ' to Review'; $('q-ok').disabled = quickBusy; }
 function quickCard(q) {
-  const card = document.createElement('article'), pic = document.createElement('button'), im = document.createElement('img'), old = document.createElement('small'), name = document.createElement('textarea'), foot = document.createElement('div'), price = document.createElement('span'), wrong = document.createElement('button');
+  const card = document.createElement('article'), pic = document.createElement('button'), im = document.createElement('img'), old = document.createElement('small'), name = document.createElement('textarea'), foot = document.createElement('div'), price = document.createElement('span'), wrong = document.createElement('button'), note = document.createElement('em');
   const mark = (on, why) => { q.bad = on; card.classList.toggle('bad', on); wrong.setAttribute('aria-pressed', on); wrong.textContent = on ? why || 'Goes to Review' : 'Not right'; quickButton(); };
   card.className = 'q-card'; pic.className = 'q-pic'; pic.type = wrong.type = 'button'; pic.setAttribute('aria-label', 'Bigger photo'); name.rows = 2; name.maxLength = 200; name.value = q.name; name.setAttribute('aria-label', 'Final name'); foot.className = 'q-foot'; wrong.className = 'q-bad';
-  old.textContent = q.old; old.title = q.old; price.textContent = q.price == null ? '' : 'Rs ' + (+q.price).toFixed(0); name.oninput = () => { q.name = name.value; };
+  old.textContent = q.old; old.title = q.old; note.className = 'q-note'; note.textContent = note.title = q.note || ''; price.textContent = q.price == null ? '' : 'Rs ' + (+q.price).toFixed(0); name.oninput = () => { q.name = name.value; };
   if (q.image) { im.alt = ''; im.onerror = () => { if (card.isConnected) mark(true, 'Photo missing'); }; im.src = q.image; pic.append(im); pic.onclick = () => { $('zoom-img').src = q.image; $('zoom').showModal(); }; } else { pic.textContent = 'No photo yet'; pic.disabled = true; }
-  wrong.onclick = () => mark(!q.bad); foot.append(price, wrong); card.append(pic, old, name, foot); mark(false); return card;
+  wrong.onclick = () => mark(!q.bad); foot.append(price, wrong); card.append(pic, old, note, name, foot); mark(false); return card;
 }
 async function nextQuick() {
   if (quickBusy || !session) return; $('q-err').textContent = ''; show('q-empty', false);
