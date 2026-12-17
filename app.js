@@ -1,3 +1,4 @@
+import { details, missing, label, barcodeKind } from './details.js?v=7';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -39,7 +40,55 @@ function setPhoto(url) {
 }
 $('photo').onload = () => { $('photo').dataset.ok = '1'; show('photo', true); $('photo-msg').textContent = ''; buttons(); };
 $('photo').onerror = () => { if ($('photo').dataset.url) $('photo-msg').textContent = 'This photo will not open'; buttons(); };
-function buttons() { $('add').textContent = $('photo').dataset.url ? 'Change photo' : 'Add photo'; $('add').disabled = busy; for (const b of $('options').children) b.setAttribute('aria-pressed', b.dataset.name === $('name').value.trim()); $('approve').disabled = busy || !$('name').value.trim() || !$('photo').dataset.ok; $('needs').disabled = $('skip').disabled = busy; }
+function buttons() { $('add').textContent = $('photo').dataset.url ? 'Change photo' : 'Add photo'; $('add').disabled = busy; $('recrop').hidden = !$('photo').dataset.ok; $('recrop').disabled = busy; facts(); for (const b of $('options').children) b.setAttribute('aria-pressed', b.dataset.name === $('name').value.trim()); $('approve').disabled = busy || !$('name').value.trim() || !$('photo').dataset.ok; $('needs').disabled = $('skip').disabled = busy; }
+
+// Shows every detail of the original name. One that is missing from the final name becomes a button that adds it back.
+function facts() {
+  if (!product) return; const all = details(product.old_name), lost = new Set(missing(product.old_name, $('name').value).map(d => d.key)), box = $('facts'), state = product.id + [...lost].join();
+  if (box.dataset.state === state) return; box.dataset.state = state;
+  const note = document.createElement('p'); note.textContent = !all.length ? '' : lost.size ? 'Missing from the final name. Click to add:' : 'All details kept:'; note.className = lost.size ? 'lost' : '';
+  box.replaceChildren(note, ...all.filter(d => !lost.size || lost.has(d.key)).map(d => {
+    const el = document.createElement(lost.size ? 'button' : 'span'); el.textContent = (lost.size ? '+ ' : '') + label(d);
+    if (lost.size) { el.type = 'button'; el.onclick = () => { $('name').value = $('name').value.trim() + ' ' + label(d); buttons(); }; } return el;
+  }));
+}
+
+// Crop window. The box is kept as parts of the picture (0 to 1), so it stays right on any screen size.
+let crop = null;
+const stopped = e => { $('err').textContent = e.message; };
+async function openCrop(file) {
+  if (!file || busy || !product) return; $('err').textContent = '';
+  let bmp; try { bmp = await createImageBitmap(file); } catch { return stopped(new Fail('This file is not a photo the page can open. Try a JPG or PNG, or paste a screenshot.')); }
+  const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height)), cv = $('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+  const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(bmp, 0, 0, cv.width, cv.height); bmp.close();
+  crop = { id: product.id, x: 0, y: 0, r: 1, b: 1 }; drawBox(); if (!$('crop').open) $('crop').showModal(); $('crop-use').focus();
+}
+function drawBox() { const s = $('box').style, p = v => v * 100 + '%'; s.left = p(crop.x); s.top = p(crop.y); s.width = p(crop.r - crop.x); s.height = p(crop.b - crop.y); }
+$('stage').onpointerdown = e => {
+  if (!crop) return; e.preventDefault(); $('stage').setPointerCapture(e.pointerId);
+  const rect = $('canvas').getBoundingClientRect(), at = ev => [Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width)), Math.min(1, Math.max(0, (ev.clientY - rect.top) / rect.height))];
+  const [sx, sy] = at(e), from = { ...crop }, full = crop.x === 0 && crop.y === 0 && crop.r === 1 && crop.b === 1, side = e.target.dataset.h || (e.target === $('box') && !full ? 'move' : 'new');
+  $('stage').onpointermove = ev => {
+    const [x, y] = at(ev);
+    if (side === 'move') { const w = from.r - from.x, t = from.b - from.y; crop.x = Math.min(1 - w, Math.max(0, from.x + x - sx)); crop.y = Math.min(1 - t, Math.max(0, from.y + y - sy)); crop.r = crop.x + w; crop.b = crop.y + t; }
+    else if (side === 'new') { if (Math.abs(x - sx) < .02 || Math.abs(y - sy) < .02) return; crop.x = Math.min(x, sx); crop.r = Math.max(x, sx); crop.y = Math.min(y, sy); crop.b = Math.max(y, sy); }
+    else { if (side.includes('w')) crop.x = Math.min(x, crop.r - .04); if (side.includes('e')) crop.r = Math.max(x, crop.x + .04); if (side.includes('n')) crop.y = Math.min(y, crop.b - .04); if (side.includes('s')) crop.b = Math.max(y, crop.y + .04); }
+    drawBox();
+  };
+  $('stage').onpointerup = $('stage').onpointercancel = () => { $('stage').onpointermove = null; };
+};
+$('crop-all').onclick = () => { Object.assign(crop, { x: 0, y: 0, r: 1, b: 1 }); drawBox(); };
+$('crop-no').onclick = () => $('crop').close(); $('crop').onclose = () => { crop = null; $('stage').onpointermove = null; };
+$('crop-use').onclick = async () => {
+  const cv = $('canvas'), q = crop, x = Math.round(q.x * cv.width), y = Math.round(q.y * cv.height), w = Math.max(1, Math.round((q.r - q.x) * cv.width)), t = Math.max(1, Math.round((q.b - q.y) * cv.height));
+  const out = document.createElement('canvas'); out.width = w; out.height = t; out.getContext('2d').drawImage(cv, x, y, w, t, 0, 0, w, t); $('crop').close();
+  const blob = await new Promise(r => out.toBlob(r, 'image/png')); if (product?.id === q.id) addPhoto(blob);
+};
+$('recrop').onclick = async () => {
+  const url = $('photo').dataset.url; $('err').textContent = '';
+  try { const r = await fetch(url, { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw 0; openCrop(await r.blob()); }
+  catch { $('err').textContent = 'That website does not let us crop its photo directly. Take a screenshot of it (Windows + Shift + S) and press Ctrl+V here.'; }
+};
 
 // Shrinks the photo, then saves it under this product. The database refuses it if someone else has the product open.
 async function addPhoto(file) {
@@ -47,7 +96,7 @@ async function addPhoto(file) {
   const p = product; busy = true; buttons(); $('err').textContent = ''; const before = $('photo-msg').textContent; $('photo-msg').textContent = 'Adding the photo...';
   try {
     let bmp; try { bmp = await createImageBitmap(file); } catch { throw new Fail('This file is not a photo the page can open. Try a JPG or PNG.'); }
-    if (Math.min(bmp.width, bmp.height) < 150) throw new Fail('This photo is too small. Use a bigger one.');
+    if (Math.max(bmp.width, bmp.height) < 180 || Math.min(bmp.width, bmp.height) < 40) throw new Fail('This photo is too small and would look blurry. Open the photo bigger on Google first, then copy it.');
     const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
     const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(bmp, 0, 0, cv.width, cv.height); bmp.close();
     const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .88)); if (!blob) throw new Fail('The photo could not be read. Try another one.');
@@ -65,7 +114,7 @@ async function addPhoto(file) {
 function useSuggestion(s) {
   $('name').value = s?.name || product.old_name; source = s?.source_url || null; $('image').value = '';
   const l = $('label'); l.className = s ? s.confidence : 'none';
-  l.textContent = !s ? 'Nothing found online.' : s.confidence === 'confirmed' ? 'Barcode matches' : 'Not certain, look carefully';
+  l.textContent = !s ? 'Nothing found online.' : !s.source_url ? 'Name tidied, nothing found online' : s.confidence === 'confirmed' ? 'Barcode matches' : 'Not certain, look carefully';
   if (/^https:\/\//.test(source || '')) { const k = document.createElement('a'); k.href = source; k.target = '_blank'; k.rel = 'noopener noreferrer'; k.textContent = new URL(source).hostname.replace('www.', ''); l.append(' · ', k); }
   if (s?.note) { const n = document.createElement('small'); n.textContent = s.note; l.append(n); }
   setPhoto(s?.image_url);
@@ -77,8 +126,8 @@ async function next() {
     if (!p) return show('empty', true);
     const sugg = await api('/rest/v1/suggestions?select=*&order=id&product_id=eq.' + p.id);
     product = p; lastKeep = Date.now();
-    $('price').textContent = p.price == null ? 'Not set' : 'Rs ' + Number(p.price).toFixed(2); $('code').textContent = p.barcode || 'None';
-    $('google').hidden = !p.barcode; $('google').href = 'https://www.google.com/search?q=' + encodeURIComponent(p.barcode || ''); $('gimg').href = 'https://www.google.com/search?udm=2&q=' + encodeURIComponent([/^97802013[78]/.test(p.barcode || '') ? '' : p.barcode, sugg[0]?.name || p.old_name].filter(Boolean).join(' '));
+    $('price').textContent = p.price == null ? 'Not set' : 'Rs ' + Number(p.price).toFixed(2); const own = barcodeKind(p.barcode) === 'inhouse'; $('code').textContent = p.barcode ? p.barcode + (own ? ' (in-house code)' : '') : 'None';
+    $('google').hidden = !p.barcode || own; $('google').href = 'https://www.google.com/search?q=' + encodeURIComponent(p.barcode || ''); $('gimg').href = 'https://www.google.com/search?udm=2&q=' + encodeURIComponent([own ? '' : p.barcode, sugg[0]?.name || p.old_name].filter(Boolean).join(' '));
     $('note').value = ''; document.querySelector('details').open = false;
     const choice = (title, name, use) => {
       const b = document.createElement('button'), t = document.createElement('small'), n = document.createElement('span');
@@ -128,25 +177,37 @@ function toast(text, undoId) {
 }
 async function refreshCounts() {
   try {
-    const rows = await api('/rest/v1/products?select=status,locked_by,locked_until,old_name&limit=10000');
+    const rows = await api('/rest/v1/products?select=status,auto,locked_by,locked_until,old_name&limit=10000');
     const n = s => rows.filter(r => r.status === s).length, who = [];
     for (const r of rows) if (r.locked_by && r.locked_by !== session.user && new Date(r.locked_until) > new Date()) who.push((members[r.locked_by] || 'Someone') + ' is checking: ' + r.old_name.slice(0, 50));
-    $('left').textContent = n('review'); $('counts').textContent = n('approved') + ' approved, ' + n('needs_photo') + ' need a photo, ' + n('applied') + ' in Odoo'; $('who').textContent = who.join(' · ');
+    $('left').textContent = n('review'); $('sorted').textContent = rows.length - n('review'); const auto = rows.filter(r => r.auto && r.status !== 'review').length; $('counts').textContent = auto + ' added automatically, ' + (n('approved') + n('applied') - auto) + ' approved by us, ' + n('needs_photo') + ' need a photo, ' + n('applied') + ' in Odoo'; $('who').textContent = who.join(' · ');
   } catch { /* the main action reports problems */ }
 }
+const HOW = p => p.auto ? 'Added automatically' : p.status === 'needs_photo' ? 'Needs a photo' : 'Approved by ' + (members[p.decided_by] || 'someone');
+let shown = 60;
 async function done() {
-  const q = $('find').value.trim().toLowerCase();
+  const q = $('find').value.trim().toLowerCase(), f = $('only').value;
   try {
-    const rows = (await api('/rest/v1/products?select=*&status=neq.review&order=decided_at.desc&limit=10000')).filter(p => (!$('only').checked || p.status === 'needs_photo') && (!q || [p.new_name, p.old_name, p.barcode].join(' ').toLowerCase().includes(q)));
-    $('list').replaceChildren(...rows.slice(0, 200).map(p => {
-      const li = document.createElement('li'), t = document.createElement('div'), s = document.createElement('strong'), m = document.createElement('small'); let i;
+    const rows = (await api('/rest/v1/products?select=*&status=neq.review&order=decided_at.desc,rank&limit=10000')).filter(p => (!f || (f === 'auto' ? p.auto : f === 'us' ? !p.auto && p.status !== 'needs_photo' : p.status === f)) && (!q || [p.new_name, p.old_name, p.barcode].join(' ').toLowerCase().includes(q)));
+    $('list').replaceChildren(...rows.slice(0, shown).map(p => {
+      const li = document.createElement('li'), b = document.createElement('button'), t = document.createElement('span'), s = document.createElement('strong'), m = document.createElement('small'); let i;
       if (p.image_url) { i = document.createElement('img'); i.src = p.image_url; i.alt = ''; i.loading = 'lazy'; } else { i = document.createElement('span'); i.className = 'noimg'; }
-      s.textContent = p.new_name || p.old_name; m.textContent = [{ approved: 'Approved', needs_photo: 'Needs a photo', applied: 'In Odoo' }[p.status], members[p.decided_by], 'was: ' + p.old_name, p.note].filter(Boolean).join(' · '); t.append(s, m); li.append(i, t);
-      if (p.status !== 'applied') { const b = document.createElement('button'); b.textContent = p.status === 'needs_photo' ? 'Add photo' : 'Change'; b.onclick = () => openAgain(p.id); li.append(b); }
-      return li;
+      s.textContent = p.new_name || p.old_name; m.textContent = HOW(p) + (p.status === 'applied' ? ' · In Odoo' : ''); t.append(s, m); b.append(i, t); b.onclick = () => detail(p); li.append(b); return li;
     }));
-    if (!rows.length) { const li = document.createElement('li'); li.textContent = q ? 'Nothing matches that.' : 'Nothing here yet.'; $('list').append(li); }
+    show('more', rows.length > shown);
+    if (!rows.length) { const li = document.createElement('li'); li.textContent = q || f ? 'Nothing matches that.' : 'Nothing here yet.'; $('list').append(li); }
   } catch (e) { $('list').textContent = e.message; }
+}
+async function detail(p) {
+  $('d-img').hidden = !p.image_url; $('d-none').hidden = !!p.image_url; p.image_url ? $('d-img').src = p.image_url : $('d-img').removeAttribute('src');
+  $('d-name').textContent = p.new_name || p.old_name; $('d-change').textContent = p.status === 'needs_photo' ? 'Add photo' : 'Change'; $('d-change').hidden = p.status === 'applied';
+  let found = null; try { found = await api('/rest/v1/suggestions?select=image_url&product_id=eq.' + p.id); } catch { /* shown without it */ }
+  const online = found?.some(s => s.image_url), ours = p.image_url?.startsWith(URL_), site = p.source_url || p.image_url, host = !ours && site ? new URL(site).hostname.replace('www.', '') : '';
+  const photo = ours ? 'Added by us.' + (found ? online ? ' It replaced the one found online.' : ' None was found online.' : '') : p.image_url ? 'Found online: ' + host : 'Still needed.' + (found && !online ? ' None was found online.' : '');
+  const rows = [['Original name', p.old_name], ['Photo', photo], ['Sorted', HOW(p) + (p.auto ? ' (the barcode matched)' : '') + (p.status === 'needs_photo' && members[p.decided_by] ? ', sent by ' + members[p.decided_by] : '')], ['Date', p.decided_at ? new Date(p.decided_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : ''],
+    ['Barcode', p.barcode ? p.barcode + (barcodeKind(p.barcode) === 'inhouse' ? ' (in-house code)' : '') : 'None'], ['Price', p.price == null ? 'Not set' : 'Rs ' + Number(p.price).toFixed(2)], ['Category', p.category], ['Note', p.note], ['Odoo', p.status === 'applied' ? 'Updated' : 'Not updated yet']];
+  $('d-list').replaceChildren(...rows.filter(r => r[1]).flatMap(([k, v]) => { const x = document.createElement('dt'), y = document.createElement('dd'); x.textContent = k; y.textContent = v; return [x, y]; }));
+  $('d-change').onclick = () => { $('detail').close(); openAgain(p.id); }; if (!$('detail').open) $('detail').showModal();
 }
 function tab(which) { for (const t of ['review', 'done']) { show(t, t === which); t === which ? $('tab-' + t).setAttribute('aria-current', 'page') : $('tab-' + t).removeAttribute('aria-current'); } if (which === 'done') done(); else if (!product) next(); else refreshCounts(); }
 async function start() {
@@ -165,10 +226,10 @@ $('login').onsubmit = async e => {
 $('logout').onclick = async () => { try { await api('/auth/v1/logout?scope=local', { method: 'POST' }); } catch { /* log out here anyway */ } save(null); start(); };
 $('approve').onclick = () => decide('approve', 'Approved'); $('needs').onclick = () => decide('needs_photo', 'Sent for a shop photo'); $('skip').onclick = () => decide('skip', 'Skipped');
 $('name').oninput = buttons; $('image').onchange = () => setPhoto($('image').value.trim()); $('again').onclick = next;
-$('tab-review').onclick = () => tab('review'); $('tab-done').onclick = () => tab('done'); $('only').onchange = done;
-$('add').onclick = () => $('file').click(); $('file').onchange = () => { addPhoto($('file').files[0]); $('file').value = ''; };
-addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (f && !$('review').hidden) { e.preventDefault(); addPhoto(f); } });
-for (const t of ['dragover', 'drop']) addEventListener(t, e => { e.preventDefault(); if (t === 'drop' && !$('review').hidden) addPhoto([...e.dataTransfer.files].find(f => f.type.startsWith('image/'))); });
+$('tab-review').onclick = () => tab('review'); $('tab-done').onclick = () => tab('done'); $('only').onchange = () => { shown = 60; done(); }; $('more').onclick = () => { shown += 60; done(); }; $('d-close').onclick = () => $('detail').close();
+$('add').onclick = () => $('file').click(); $('file').onchange = () => { openCrop($('file').files[0]); $('file').value = ''; };
+addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (f && !$('review').hidden) { e.preventDefault(); openCrop(f); } });
+for (const t of ['dragover', 'drop']) addEventListener(t, e => { e.preventDefault(); if (t === 'drop' && !$('review').hidden) openCrop([...e.dataTransfer.files].find(f => f.type.startsWith('image/'))); });
 $('find').oninput = () => { clearTimeout(done.t); done.t = setTimeout(done, 300); };
 for (const ev of ['pointerdown', 'keydown', 'pointermove', 'scroll']) addEventListener(ev, active, { passive: true });
 const net = () => show('offline', !navigator.onLine); addEventListener('online', net); addEventListener('offline', net); net();
