@@ -10,7 +10,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23f26b6e'/%3E%3Cpath d='M9 17l5 5 9-12' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
 <header>
@@ -42,6 +42,7 @@
         <p class="hint">Copy a photo or take a screenshot (Windows + Shift + S), then press Ctrl+V here.</p>
       </div>
       <div class="facts">
+        <p id="passed" hidden></p>
         <div id="options" role="group" aria-label="Choose a name"></div>
         <label for="name">Final name (you can edit it)</label>
         <textarea id="name" rows="2" maxlength="200"></textarea>
@@ -61,7 +62,7 @@
         </details>
       </div>
     </article>
-    <div id="empty" hidden><h2>Nothing left to check</h2><button id="again">Check again</button></div>
+    <div id="empty" hidden><h2>Nothing left to check</h2><p id="waiting"></p><div class="bar center"><button id="again">Check again</button><button id="takeback" hidden>Do them myself</button></div></div>
   </section>
 
   <section id="done" hidden>
@@ -82,6 +83,6 @@
   <div class="bar"><button id="d-change" class="primary">Change</button><button id="d-close">Close</button></div>
 </dialog>
 <div id="toast" role="status" hidden><span id="toast-text"></span><button id="undo">Undo</button></div>
-<script src="app.js?v=8" type="module"></script>
+<script src="app.js?v=9" type="module"></script>
 </body>
 </html>
