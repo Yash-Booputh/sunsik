@@ -1,4 +1,4 @@
-import { details, missing, label, barcodeKind } from './details.js?v=16';
+import { details, missing, label, barcodeKind } from './details.js?v=17';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -55,19 +55,48 @@ function facts() {
 }
 
 // Crop window. The box is kept as parts of the picture (0 to 1), so it stays right on any screen size.
-let crop = null;
+let crop = null, texts = [], picked = null, lastEdit = null;
 const stopped = e => { $('err').textContent = e.message; };
-async function openCrop(file) {
+async function openCrop(file, again) {
   if (!file || busy || !product) return; $('err').textContent = '';
   let bmp; try { bmp = await createImageBitmap(file); } catch { return stopped(new Fail('This file is not a photo the page can open. Try a JPG or PNG, or paste a screenshot.')); }
   const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height)), cv = $('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
   const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(bmp, 0, 0, cv.width, cv.height); bmp.close();
-  crop = { id: product.id, x: 0, y: 0, r: 1, b: 1 }; drawBox(); if (!$('crop').open) $('crop').showModal(); $('crop-use').focus();
+  crop = again ? { ...again.crop, id: product.id } : { id: product.id, x: 0, y: 0, r: 1, b: 1 }; crop.file = file; drawBox();
+  texts = again ? again.texts.map(t => ({ ...t })) : []; picked = null; if (!$('crop').open) $('crop').showModal(); drawTexts(); $('crop-use').focus();
+  document.fonts.load('700 40px "Plus Jakarta Sans"').then(drawTexts).catch(() => {});
 }
-function drawBox() { const s = $('box').style, p = v => v * 100 + '%'; s.left = p(crop.x); s.top = p(crop.y); s.width = p(crop.r - crop.x); s.height = p(crop.b - crop.y); }
+// Text on the photo: place and size are kept as parts of the picture too. Long text shrinks so it never runs off the kept part.
+const ruler = document.createElement('canvas').getContext('2d'), FONT = '"Plus Jakarta Sans",sans-serif';
+function textSize(t) { ruler.font = '700 100px ' + FONT; return Math.min(t.size, (crop.r - crop.x) * .96 / (Math.max(1, ruler.measureText(t.text).width) / 100)); }
+function drawTexts() {
+  if (!crop) return; const wide = $('canvas').getBoundingClientRect().width; for (const n of [...$('stage').querySelectorAll('.tx')]) if (!texts.some(t => t.el === n)) n.remove();
+  for (const t of texts) {
+    if (!t.el || !t.el.isConnected) { t.el = document.createElement('span'); t.el.className = 'tx'; $('stage').append(t.el); }
+    t.el.textContent = t.text; t.el.classList.toggle('on', t === picked); const s = t.el.style; s.left = t.x * 100 + '%'; s.top = t.y * 100 + '%'; s.color = t.color; s.fontSize = textSize(t) * wide + 'px';
+  }
+  show('text-tools', !!picked); $('text-more').disabled = !picked; if (document.activeElement !== $('text') || !picked) $('text').value = picked ? picked.text : '';
+  for (const d of $('dots').children) d.setAttribute('aria-pressed', !!picked && picked.color === d.dataset.c);
+}
+window.addEventListener('resize', drawTexts);
+$('text').oninput = () => {
+  const v = $('text').value; if (!crop) return;
+  if (picked) { picked.text = v; if (!v.trim()) { texts = texts.filter(t => t !== picked); picked = null; } }
+  else if (v.trim()) { const n = texts.length, last = texts[n - 1]; picked = { text: v, x: (crop.x + crop.r) / 2, y: crop.y + (crop.b - crop.y) * Math.max(.12, .88 - n * .14), size: last?.size || (crop.r - crop.x) * .1, color: last?.color || '#000000' }; texts.push(picked); }
+  drawTexts();
+};
+$('text').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('text').blur(); } };
+$('text-more').onclick = () => { picked = null; $('text').value = ''; drawTexts(); $('text').focus(); };
+$('dots').onclick = e => { if (picked && e.target.dataset.c) { picked.color = e.target.dataset.c; drawTexts(); } };
+const grow = k => { if (picked) { picked.size = Math.min(.6, Math.max(.02, textSize(picked) * k)); drawTexts(); } }; $('text-less').onclick = () => grow(1 / 1.15); $('text-big').onclick = () => grow(1.15);
+$('text-del').onclick = () => { texts = texts.filter(t => t !== picked); picked = null; drawTexts(); };
+function drawBox() { const s = $('box').style, p = v => v * 100 + '%'; s.left = p(crop.x); s.top = p(crop.y); s.width = p(crop.r - crop.x); s.height = p(crop.b - crop.y); drawTexts(); }
 $('stage').onpointerdown = e => {
   if (!crop) return; e.preventDefault(); $('stage').setPointerCapture(e.pointerId);
   const rect = $('canvas').getBoundingClientRect(), at = ev => [Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width)), Math.min(1, Math.max(0, (ev.clientY - rect.top) / rect.height))];
+  const hit = texts.find(t => t.el === e.target), up = () => { $('stage').onpointermove = null; };
+  if (hit) { picked = hit; $('text').blur(); drawTexts(); const [ax, ay] = at(e), bx = hit.x, by = hit.y; $('stage').onpointermove = ev => { const [x, y] = at(ev); hit.x = Math.min(crop.r, Math.max(crop.x, bx + x - ax)); hit.y = Math.min(crop.b, Math.max(crop.y, by + y - ay)); drawTexts(); }; $('stage').onpointerup = $('stage').onpointercancel = up; return; }
+  if (document.activeElement === $('text')) $('text').blur();
   const [sx, sy] = at(e), from = { ...crop }, full = crop.x === 0 && crop.y === 0 && crop.r === 1 && crop.b === 1, side = e.target.dataset.h || (e.target === $('box') && !full ? 'move' : 'new');
   $('stage').onpointermove = ev => {
     const [x, y] = at(ev);
@@ -79,21 +108,26 @@ $('stage').onpointerdown = e => {
   $('stage').onpointerup = $('stage').onpointercancel = () => { $('stage').onpointermove = null; };
 };
 $('crop-all').onclick = () => { Object.assign(crop, { x: 0, y: 0, r: 1, b: 1 }); drawBox(); };
-$('crop-no').onclick = () => $('crop').close(); $('crop').onclose = () => { crop = null; $('stage').onpointermove = null; };
+$('crop-no').onclick = () => $('crop').close(); $('crop').onclose = () => { crop = null; texts = []; picked = null; $('stage').onpointermove = null; };
 $('crop-use').onclick = async () => {
   const cv = $('canvas'), q = crop, x = Math.round(q.x * cv.width), y = Math.round(q.y * cv.height), w = Math.max(1, Math.round((q.r - q.x) * cv.width)), t = Math.max(1, Math.round((q.b - q.y) * cv.height));
-  const out = document.createElement('canvas'); out.width = w; out.height = t; out.getContext('2d').drawImage(cv, x, y, w, t, 0, 0, w, t); $('crop').close();
-  const blob = await new Promise(r => out.toBlob(r, 'image/png')); if (product?.id === q.id) addPhoto(blob);
+  const put = texts.filter(i => i.text.trim()).map(i => ({ text: i.text, x: i.x, y: i.y, size: i.size, color: i.color, px: textSize(i) * cv.width })), m = put.length ? Math.max(1, 900 / Math.max(w, t)) : 1;   // small photos are enlarged so the text stays sharp
+  const out = document.createElement('canvas'); out.width = Math.round(w * m); out.height = Math.round(t * m); const g = out.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(cv, x, y, w, t, 0, 0, out.width, out.height);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; for (const i of put) { g.font = '700 ' + i.px * m + 'px ' + FONT; g.fillStyle = i.color; g.fillText(i.text, (i.x * cv.width - x) * m, (i.y * cv.height - y) * m); }
+  $('crop').close();
+  const blob = await new Promise(r => out.toBlob(r, 'image/png')); if (product?.id !== q.id) return;
+  const before = $('photo').dataset.url; await addPhoto(blob); if (product?.id === q.id && $('photo').dataset.url !== before) lastEdit = { id: q.id, url: $('photo').dataset.url, file: q.file, crop: { x: q.x, y: q.y, r: q.r, b: q.b }, texts: put };
 };
 $('recrop').onclick = async () => {
   if (busy || !product) return;
+  if (lastEdit && lastEdit.id === product.id && lastEdit.url === $('photo').dataset.url) return openCrop(lastEdit.file, lastEdit);   // start from the original, so text can still be moved or removed
   const url = $('photo').dataset.url, id = product.id, b = $('recrop'); $('err').textContent = ''; busy = true; buttons(); b.textContent = 'Opening...';
   let blob = null, why = null;
   try {
     if (url.startsWith(URL_)) { const r = await fetch(url, { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Fail('The photo did not open. Try again.'); blob = await r.blob(); }
     else blob = await api('/functions/v1/photo', { method: 'POST', body: JSON.stringify({ url }), slow: true, blob: true });   // other websites block cropping, so our own server fetches the photo
   } catch (e) { why = e; }
-  busy = false; b.textContent = 'Crop'; buttons();
+  busy = false; b.textContent = 'Edit'; buttons();
   if (why) { if (session) $('err').textContent = why.message + ' You can also take a screenshot of it (Windows + Shift + S) and press Ctrl+V here.'; }
   else if (product?.id === id) openCrop(blob);
 };
