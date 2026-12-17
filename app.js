@@ -1,4 +1,4 @@
-import { details, missing, label, barcodeKind } from './details.js?v=26';
+import { details, missing, label, barcodeKind } from './details.js?v=27';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -192,7 +192,7 @@ const bothSkipped = p => { const all = Object.keys(members); return p.status ===
 async function nothingLeft() {
   show('empty', true); $('coming').textContent = $('waiting').textContent = ''; show('takeback', false); show('to-dups', false);
   try { const p = await rpc('progress'); if (!product) { $('coming').textContent = (p.later ? 'Products from decided duplicates appear here by themselves. ' : '') + (p.duplicates ? num(p.duplicates) + ' duplicates are ready now.' : ''); show('to-dups', p.duplicates > 0); } } catch { /* only extra information */ }
-  try { const n = (await all('/rest/v1/products?select=status,skipped_by&status=eq.review&dup_of=is.null&skipped_by=neq.{}&order=id')).filter(p => p.skipped_by.includes(session.user) && !bothSkipped(p)).length; if (n && !product) { $('waiting').textContent = n + (n === 1 ? ' product you skipped is' : ' products you skipped are') + ' waiting for ' + other() + '.'; show('takeback', true); } } catch { /* only extra information */ }
+  try { const n = (await all('/rest/v1/products?select=status,skipped_by&status=eq.review&dup_of=is.null&archive_note=is.null&skipped_by=neq.{}&order=id')).filter(p => p.skipped_by.includes(session.user) && !bothSkipped(p)).length; if (n && !product) { $('waiting').textContent = n + (n === 1 ? ' product you skipped is' : ' products you skipped are') + ' waiting for ' + other() + '.'; show('takeback', true); } } catch { /* only extra information */ }
 }
 async function next() {
   if (newer && sessionStorage.getItem('sunsik-v') !== newer) { sessionStorage.setItem('sunsik-v', newer); location.reload(); return; }
@@ -260,7 +260,7 @@ async function progress() {
   $('p-title').textContent = num(left) + ' products left'; $('p-sub').textContent = num(p.done) + ' of ' + num(p.total) + ' are done (' + (p.done / p.total * 100).toFixed(1) + '%).';
   $('left').textContent = num(p.review - (p.quick || 0)); $('nquick').textContent = num(p.quick || 0); $('nskipped').textContent = num(p.skipped); $('sorted').textContent = num(p.sorted);
   $('counts').textContent = num(p.auto) + ' added automatically, ' + num(p.sorted - p.auto - p.needs_photo) + ' approved by us, ' + num(p.needs_photo) + ' need a photo, ' + num(p.in_odoo) + ' in Odoo';
-  fill('p-left', [['Quick check', 'Already matched, 12 on one page', p.quick || 0], ['Review', 'Names and photos, one by one', p.review - (p.quick || 0)], ['Duplicates', 'Extra copies, choose which one to keep', p.duplicates], ['Skipped by both', 'Waiting on the Skipped screen', p.skipped], ['Needs a photo', 'Find them in Sorted', p.needs_photo], ['Not in Review yet', 'Waiting for a duplicate decision, or till services like printing', p.later], ['Unused, no stock', 'No sale in 12 months. Archive after you agree to the list', p.unused_no_stock], ['Unused, stock shown', 'No sale in 12 months. The shop must look on the shelf', p.unused_with_stock]]);
+  fill('p-left', [['Quick check', 'Already matched, 12 on one page', p.quick || 0], ['Review', 'Names and photos, one by one', p.review - (p.quick || 0)], ['Duplicates', 'Extra copies, choose which one to keep', p.duplicates], ['Skipped by both', 'Waiting on the Skipped screen', p.skipped], ['Needs a photo', 'Find them in Sorted', p.needs_photo], ['Not in Review yet', 'Waiting for a duplicate decision, or till services like printing', p.later], ['Unused, no stock', 'No sale in 12 months. Archive after you agree to the list', p.unused_no_stock], ['Unused, stock shown', 'No sale in 12 months. The shop must look on the shelf', p.unused_with_stock], ['Rs 1, never sold', 'Suggested in the Archive tab', p.rs1 || 0]]);
   fill('p-done', [['Name and photo sorted', 'Approved here', p.named], ['Extra copies sorted', 'Will be archived', p.merged], ['Changed in Odoo', 'Nothing changes there until you agree', p.in_odoo]]);
   fill('p-issues', [['Same name, different barcode', 'Groups that may be duplicates', p.same_name], ['No barcode', 'Products', p.no_barcode], ['Price of Rs 1 or less', 'Products. Some are normal, like vouchers', p.low_price]]);
 }
@@ -281,7 +281,7 @@ function row(p) {
 }
 async function skipped() {
   try {
-    const rows = (await all('/rest/v1/products?select=*&status=eq.review&dup_of=is.null&skipped_by=neq.{}&order=rank,id')).filter(bothSkipped);
+    const rows = (await all('/rest/v1/products?select=*&status=eq.review&dup_of=is.null&archive_note=is.null&skipped_by=neq.{}&order=rank,id')).filter(bothSkipped);
     const found = rows.length ? await api('/rest/v1/suggestions?select=product_id,name,image_url,source_url&order=id&product_id=in.(' + rows.map(p => p.id).join() + ')') : [];
     $('skipped-text').textContent = rows.length ? 'Open one when you know what it is.' : 'Nothing here. A product comes here when you both skip it.';
     $('skipped-list').replaceChildren(...rows.map(p => { const s = found.find(s => s.product_id === p.id); return row({ ...p, new_name: p.new_name || s?.name, image_url: p.image_url || s?.image_url, source_url: p.source_url || s?.source_url }); }));
@@ -438,7 +438,8 @@ const STOCK = [['minus', 'Below zero', 'Sold more than was ever entered, so deli
   ['counted', 'Counted by us', 'Products with a count saved here. They also stay in their own group.']];
 const ARCHIVE = [['odoo', 'Archived in Odoo', 'Already archived in Odoo, so the shops no longer see them.'],
   ['copies', 'Duplicate copies', 'Copies you decided not to keep. They are still active in Odoo and will be archived when the changes go in.'],
-  ['unused', 'Suggested', 'No sale in 12 months and no stock. Nothing happens to these until the family agrees.']];
+  ['unused', 'Suggested', 'No sale in 12 months and no stock. Nothing happens to these until the family agrees.'],
+  ['rs1', 'Rs 1, never sold', 'Price is Rs 1 and never sold. Taken out of Review. Nothing happens in Odoo until the family agrees.']];
 let sGroup = 'minus', aGroup = 'odoo', sRows = [], aRows = [], asked = 0;
 for (const [k, v] of Object.entries(SHOPS)) $('s-shop').append(new Option(v, k));
 const el = (tag, text, cls) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; }, whole = v => v.toLocaleString('en-GB').replace('-', '\u2212');
