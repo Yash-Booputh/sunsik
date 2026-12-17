@@ -1,4 +1,4 @@
-import { details, missing, label, barcodeKind } from './details.js?v=7';
+import { details, missing, label, barcodeKind } from './details.js?v=8';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -10,6 +10,7 @@ async function send(path, opt = {}, auth = true) {
   try {
     r = await fetch(URL_ + path, { ...opt, signal: AbortSignal.timeout(opt.slow ? 90000 : 20000), headers: { apikey: KEY, 'Content-Type': 'application/json', ...(auth ? { Authorization: 'Bearer ' + session.access_token } : {}), ...opt.headers } });
   } catch { throw new Fail('No answer from the internet. Check your connection and try again.', 0); }
+  if (opt.blob && r.ok) return r.blob();
   const text = await r.text(); let body = null; try { body = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
   if (!r.ok) throw new Fail(body?.message || body?.msg || body?.error_description || 'Something went wrong (' + r.status + '). Try again.', r.status);
   return body;
@@ -85,9 +86,16 @@ $('crop-use').onclick = async () => {
   const blob = await new Promise(r => out.toBlob(r, 'image/png')); if (product?.id === q.id) addPhoto(blob);
 };
 $('recrop').onclick = async () => {
-  const url = $('photo').dataset.url; $('err').textContent = '';
-  try { const r = await fetch(url, { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw 0; openCrop(await r.blob()); }
-  catch { $('err').textContent = 'That website does not let us crop its photo directly. Take a screenshot of it (Windows + Shift + S) and press Ctrl+V here.'; }
+  if (busy || !product) return;
+  const url = $('photo').dataset.url, id = product.id, b = $('recrop'); $('err').textContent = ''; busy = true; buttons(); b.textContent = 'Opening...';
+  let blob = null, why = null;
+  try {
+    if (url.startsWith(URL_)) { const r = await fetch(url, { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Fail('The photo did not open. Try again.'); blob = await r.blob(); }
+    else blob = await api('/functions/v1/photo', { method: 'POST', body: JSON.stringify({ url }), slow: true, blob: true });   // other websites block cropping, so our own server fetches the photo
+  } catch (e) { why = e; }
+  busy = false; b.textContent = 'Crop'; buttons();
+  if (why) { if (session) $('err').textContent = why.message + ' You can also take a screenshot of it (Windows + Shift + S) and press Ctrl+V here.'; }
+  else if (product?.id === id) openCrop(blob);
 };
 
 // Shrinks the photo, then saves it under this product. The database refuses it if someone else has the product open.
@@ -119,7 +127,12 @@ function useSuggestion(s) {
   if (s?.note) { const n = document.createElement('small'); n.textContent = s.note; l.append(n); }
   setPhoto(s?.image_url);
 }
+// When a newer page is published, it loads by itself between two products, never in the middle of one.
+const VERSION = new URL(import.meta.url).searchParams.get('v'); let newer = null;
+async function checkVersion() { try { const v = (await (await fetch('./?' + Date.now(), { cache: 'no-store' })).text()).match(/app\.js\?v=(\d+)/)?.[1]; if (+v > +VERSION) newer = v; } catch { /* try again later */ } }
+setInterval(() => { if (!document.hidden) checkVersion(); }, 180000);
 async function next() {
+  if (newer && sessionStorage.getItem('sunsik-v') !== newer) { sessionStorage.setItem('sunsik-v', newer); location.reload(); return; }
   product = null; show('card', false); show('empty', false); $('err').textContent = $('msg').textContent = '';
   try {
     const [p] = await rpc('claim_next'); refreshCounts();
