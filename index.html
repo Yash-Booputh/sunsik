@@ -10,7 +10,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23f26b6e'/%3E%3Cpath d='M9 17l5 5 9-12' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20">
+<link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
 <header>
@@ -21,6 +21,8 @@
     <button id="tab-dups">Duplicates <span id="ndups"></span></button>
     <button id="tab-done">Sorted <span id="sorted"></span></button>
     <button id="tab-skipped">Skipped <span id="nskipped"></span></button>
+    <button id="tab-stock">Stock</button>
+    <button id="tab-archive">Archive</button>
     <button id="logout">Log out</button>
   </nav>
 </header>
@@ -104,6 +106,20 @@
     <div id="dup-empty" class="nothing" hidden><h2>No duplicates left for you</h2><p id="dup-wait" class="soft"></p><div class="bar center"><button id="dup-again">Check again</button><button id="dup-back" hidden>Do the skipped ones</button></div></div>
     <details id="dup-done"><summary>Already decided</summary><ul id="dup-list" class="list"></ul></details>
   </section>
+  <section id="stock" hidden>
+    <div class="filters"><input id="s-find" type="search" placeholder="Find a product or barcode" aria-label="Find a product or barcode">
+      <select id="s-shop" aria-label="Shop"><option value="">All shops</option></select></div>
+    <div id="s-groups" class="groups" role="group" aria-label="Stock problem"></div>
+    <p id="s-help" class="soft"></p>
+    <ul id="s-list" class="list"></ul><button id="s-more" hidden>Show more</button>
+    <p class="soft p-foot">Stock as it was in the Odoo backup of 17 December 2026.</p>
+  </section>
+  <section id="archive" hidden>
+    <div id="a-groups" class="groups three" role="group" aria-label="Archive list"></div>
+    <p id="a-help" class="soft"></p>
+    <input id="a-find" type="search" placeholder="Find a product or barcode" aria-label="Find a product or barcode">
+    <ul id="a-list" class="list"></ul><button id="a-more" hidden>Show more</button>
+  </section>
   <section id="skipped" hidden><h2>Skipped by both of you</h2><p id="skipped-text"></p><ul id="skipped-list" class="list"></ul></section>
 </main>
 <dialog id="crop" aria-labelledby="crop-title">
@@ -124,7 +140,14 @@
   <h2 id="d-name"></h2><dl id="d-list"></dl>
   <div class="bar"><button id="d-change" class="primary">Change</button><button id="d-close">Close</button></div>
 </dialog>
+<dialog id="count" aria-labelledby="c-name">
+  <h2 id="c-name"></h2><p id="c-sub"></p>
+  <form id="c-form"><div id="c-shops"></div>
+  <p id="c-note">Type what is really on the shelf. Leave a shop empty if you did not count it. This is saved here only, Odoo changes later.</p>
+  <p id="c-err" class="error" role="alert"></p>
+  <div class="bar"><button class="primary">Save count</button><button type="button" id="c-close">Close</button></div></form>
+</dialog>
 <div id="toast" role="status" hidden><span id="toast-text"></span><button id="undo">Undo</button></div>
-<script src="app.js?v=20" type="module"></script>
+<script src="app.js?v=21" type="module"></script>
 </body>
 </html>

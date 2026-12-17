@@ -1,4 +1,4 @@
-import { details, missing, label, barcodeKind } from './details.js?v=20';
+import { details, missing, label, barcodeKind } from './details.js?v=21';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -257,7 +257,7 @@ async function progress() {
   $('counts').textContent = num(p.auto) + ' added automatically, ' + num(p.sorted - p.auto - p.needs_photo) + ' approved by us, ' + num(p.needs_photo) + ' need a photo, ' + num(p.in_odoo) + ' in Odoo';
   fill('p-left', [['Quick check', 'Already matched, 12 on one page', p.quick || 0], ['Review', 'Names and photos, one by one', p.review - (p.quick || 0)], ['Duplicates', 'Extra copies, choose which one to keep', p.duplicates], ['Skipped by both', 'Waiting on the Skipped screen', p.skipped], ['Needs a photo', 'Find them in Sorted', p.needs_photo], ['Not in Review yet', 'Waiting for a duplicate decision, or till services like printing', p.later], ['Unused, no stock', 'No sale in 12 months. Archive after you agree to the list', p.unused_no_stock], ['Unused, stock shown', 'No sale in 12 months. The shop must look on the shelf', p.unused_with_stock]]);
   fill('p-done', [['Name and photo sorted', 'Approved here', p.named], ['Extra copies sorted', 'Will be archived', p.merged], ['Changed in Odoo', 'Nothing changes there until you agree', p.in_odoo]]);
-  fill('p-issues', [['Same name, different barcode', 'Groups that may be duplicates', p.same_name], ['Stock below zero', 'Products to count in the shop', p.minus_stock], ['No barcode', 'Products', p.no_barcode], ['Price of Rs 1 or less', 'Products. Some are normal, like vouchers', p.low_price]]);
+  fill('p-issues', [['Same name, different barcode', 'Groups that may be duplicates', p.same_name], ['No barcode', 'Products', p.no_barcode], ['Price of Rs 1 or less', 'Products. Some are normal, like vouchers', p.low_price]]);
 }
 async function refreshCounts() {
   if (session) progress().catch(e => { if (!$('progress').hidden) $('p-sub').textContent = e.message; });
@@ -407,9 +407,77 @@ $('q-ok').onclick = async () => {
   } catch (e) { quickBusy = false; quickButton(); $('q-err').textContent = e.status === 0 ? e.message + ' Press the button again, nothing is saved twice.' : e.message; }
 };
 $('q-again').onclick = nextQuick; $('q-review').onclick = () => tab('review'); $('tab-quick').onclick = () => tab('quick'); $('zoom-close').onclick = () => $('zoom').close();
-function tab(which) { if (which !== 'dups') fromReview = false; if (which !== 'quick' && quick.length) { quick = []; show('q-page', false); rpc('leave_quick').catch(() => {}); } for (const t of ['review', 'quick', 'dups', 'done', 'skipped', 'progress']) { show(t, t === which); t === which ? $('tab-' + t).setAttribute('aria-current', 'page') : $('tab-' + t).removeAttribute('aria-current'); } if (which === 'quick') { nextQuick(); refreshCounts(); } else if (which === 'dups') { nextDup(); refreshCounts(); } else if (which === 'done') done(); else if (which === 'skipped') { skipped(); refreshCounts(); } else if (which === 'progress') refreshCounts(); else if (!product) next(); else refreshCounts(); }
+// Stock: every product is in one group, so the groups add up. Counts typed here wait until Odoo may be changed.
+const SHOPS = { SIGTR: 'Indira Gandhi Rd', SQTRI: 'Anand Square', '9Mile': '9th Mille', '8Mile': '8th Mille', SSSWH: 'Warehouse' };
+const STOCK = [['minus', 'Below zero', 'Sold more than was ever entered, so deliveries were probably not entered. Count these, best sellers first.'],
+  ['shop', 'Below zero in one shop', 'One shop is below zero but another has plenty. The transfer between shops was probably never entered.'],
+  ['odd', 'Looks wrong', 'Numbers that look like a typing mistake, or far more stock than the shops can sell.'],
+  ['service', 'Should have no stock', 'Vouchers, e-pins, copies, printing and binding. They can never be counted, so stock should be switched off for them in Odoo.'],
+  ['still', 'Has stock, not selling', 'Not sold in 12 months. Look on the shelf: the stock may not exist, or it could go on sale. Highest value first.'],
+  ['fine', 'Has stock, looks normal', 'Nothing strange here. Best sellers first.'],
+  ['none', 'Zero stock', 'Odoo shows zero in every shop.'],
+  ['counted', 'Counted by us', 'Products with a count saved here. They also stay in their own group.']];
+const ARCHIVE = [['odoo', 'Archived in Odoo', 'Already archived in Odoo, so the shops no longer see them.'],
+  ['copies', 'Duplicate copies', 'Copies you decided not to keep. They are still active in Odoo and will be archived when the changes go in.'],
+  ['unused', 'Suggested', 'No sale in 12 months and no stock. Nothing happens to these until the family agrees.']];
+let sGroup = 'minus', aGroup = 'odoo', sRows = [], aRows = [], asked = 0;
+for (const [k, v] of Object.entries(SHOPS)) $('s-shop').append(new Option(v, k));
+const el = (tag, text, cls) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; }, whole = v => v.toLocaleString('en-GB').replace('-', '\u2212');
+function groups(box, list, now, counts, click) { $(box).replaceChildren(...list.map(([k, name]) => { const b = el('button'); b.type = 'button'; b.setAttribute('aria-pressed', k === now); b.append(el('span', name), el('b', whole(counts[k] || 0))); b.onclick = () => click(k); return b; })); }
+const chip = (k, v, counted) => { const s = el('span', SHOPS[k] + ' ', v < 0 ? 'chip low' : 'chip'); s.append(el('b', whole(v))); if (counted) s.append(' counted ', el('b', whole(counted.n))); return s; };
+function stockRow(p) {
+  const li = el('li'), b = el('button'), t = el('span'), chips = el('span', null, 'chips'), sum = el('span', null, p.total < 0 ? 'sum low' : 'sum'), only = $('s-shop').value; let i;
+  if (p.image) { i = el('img'); i.src = p.image; i.alt = ''; i.loading = 'lazy'; } else i = el('span', null, 'noimg');
+  for (const k of Object.keys(SHOPS)) if ((!only || k === only) && (p.stock[k] || p.counted?.[k])) chips.append(chip(k, p.stock[k] || 0, p.counted?.[k]));
+  t.append(el('strong', p.name), el('small', [$('s-find').value.trim() ? STOCK.find(x => x[0] === p.grp)?.[1] : '', p.why, 'Sold ' + num(p.q12) + ' in 12 months', money(p.price)].filter(Boolean).join(' · ')), chips);
+  sum.append(el('small', 'In all'), el('b', whole(p.total))); b.append(i, t, sum); b.onclick = () => openCount(p); li.append(b); return li;
+}
+async function stockList(more) {
+  const g = $('s-find').value.trim() ? 'all' : sGroup, mine = ++asked, from = more ? sRows.length : 0; if (!more) $('s-list').replaceChildren(el('li', 'Loading...', 'soft'));
+  try {
+    const r = await rpc('stock_list', { p_group: g, p_shop: $('s-shop').value || null, p_q: $('s-find').value, p_from: from }); if (mine !== asked) return;
+    groups('s-groups', STOCK, g, r.counts, k => { sGroup = k; $('s-find').value = ''; stockList(); }); $('s-help').textContent = g === 'all' ? 'Searching in every group.' : STOCK.find(x => x[0] === g)[2];
+    sRows = more ? [...sRows, ...r.rows] : r.rows; const rows = r.rows.map(stockRow); more ? $('s-list').append(...rows) : $('s-list').replaceChildren(...(rows.length ? rows : [el('li', g === 'all' ? 'No product with stock matches that.' : 'Nothing here.', 'soft')]));
+    show('s-more', sRows.length < (r.counts[g] || 0));
+  } catch (e) { if (mine === asked) $('s-list').replaceChildren(el('li', e.message, 'error')); }
+}
+let counting = null;
+function openCount(p) {
+  counting = p; $('c-name').textContent = p.name; $('c-err').textContent = ''; $('c-sub').textContent = [p.old !== p.name ? 'In Odoo: ' + p.old : '', p.barcode ? 'Barcode ' + p.barcode : 'No barcode', money(p.price), p.last ? 'Last sold ' + when(p.last) : 'Not sold yet'].filter(Boolean).join(' · ');
+  $('c-shops').replaceChildren(...Object.entries(SHOPS).map(([k, name]) => {
+    const l = el('label'), v = p.stock[k] || 0, c = p.counted?.[k], i = el('input'); i.inputMode = 'numeric'; i.autocomplete = 'off'; i.maxLength = 5; i.dataset.shop = k; i.placeholder = 'Count'; i.value = i.dataset.was = c ? c.n : '';
+    const t = el('span', name); if (c) t.append(el('small', 'Counted by ' + (members[c.by] || 'someone') + ', ' + ago(c.at))); l.append(t, el('span', 'Odoo ' + whole(v), v < 0 ? 'low' : ''), i); return l;
+  })); $('count').showModal(); const here = $('s-shop').value; if (here) $('c-shops').querySelector('[data-shop="' + here + '"]').focus();
+}
+$('c-form').onsubmit = async e => {
+  e.preventDefault(); const p = counting, inputs = [...$('c-shops').querySelectorAll('input')], changed = inputs.filter(i => i.value.trim() !== i.dataset.was), b = $('c-form').querySelector('.primary'); $('c-err').textContent = '';
+  const bad = changed.find(i => !/^\d{0,5}$/.test(i.value.trim())); if (bad) { $('c-err').textContent = 'Use whole numbers, 0 or more.'; bad.focus(); return; }
+  if (!changed.length) { $('count').close(); return; } b.disabled = true;
+  try {
+    await rpc('save_count', { p_id: p.id, p_counts: Object.fromEntries(changed.map(i => [i.dataset.shop, i.value.trim() === '' ? null : +i.value.trim()])) });
+    const at = new Date().toISOString(), now = { ...p.counted }; for (const i of changed) if (i.value.trim() === '') delete now[i.dataset.shop]; else now[i.dataset.shop] = { n: +i.value.trim(), by: session.user, at };
+    const n = sRows.indexOf(p), next = { ...p, counted: Object.keys(now).length ? now : null }; if (n >= 0) { sRows[n] = next; $('s-list').children[n]?.replaceWith(stockRow(next)); } $('count').close(); toast('Count saved');   // the list stays where it is while counting
+  } catch (x) { $('c-err').textContent = x.message; } finally { b.disabled = false; }
+};
+$('c-close').onclick = () => $('count').close(); $('s-shop').onchange = () => stockList(); $('s-more').onclick = () => stockList(true); $('s-find').oninput = () => { clearTimeout(stockList.t); stockList.t = setTimeout(stockList, 350); };
+function archiveRow(p) {
+  const li = el('li', null, 'plain'), t = el('span'), left = p.total ? 'Odoo still shows stock ' + whole(p.total) : '';
+  t.append(el('strong', p.name), el('small', [p.kept ? 'Kept: ' + p.kept : '', p.on ? 'Last changed ' + when(p.on) : '', p.at ? (members[p.by] || 'Someone') + ', ' + ago(p.at) : '', p.last ? 'Last sold ' + when(p.last) : aGroup === 'odoo' ? '' : 'Never sold', p.barcode ? 'Barcode ' + p.barcode : 'No barcode', money(p.price)].filter(Boolean).join(' · ')));
+  if (left) t.append(el('small', left, 'low')); li.append(t); return li;
+}
+let aAsked = 0;
+async function archiveList(more) {
+  const mine = ++aAsked; if (!more) $('a-list').replaceChildren(el('li', 'Loading...', 'soft'));
+  try {
+    const r = await rpc('archive_list', { p_kind: aGroup, p_q: $('a-find').value, p_from: more ? aRows.length : 0 }); if (mine !== aAsked) return;
+    groups('a-groups', ARCHIVE, aGroup, r.counts, k => { aGroup = k; archiveList(); }); $('a-help').textContent = ARCHIVE.find(g => g[0] === aGroup)[2];
+    aRows = more ? [...aRows, ...r.rows] : r.rows; const rows = r.rows.map(archiveRow); more ? $('a-list').append(...rows) : $('a-list').replaceChildren(...(rows.length ? rows : [el('li', 'Nothing here.', 'soft')])); show('a-more', aRows.length < (r.counts[aGroup] || 0));
+  } catch (e) { if (mine === aAsked) $('a-list').replaceChildren(el('li', e.message, 'error')); }
+}
+$('a-more').onclick = () => archiveList(true); $('a-find').oninput = () => { clearTimeout(archiveList.t); archiveList.t = setTimeout(archiveList, 350); }; $('tab-stock').onclick = () => tab('stock'); $('tab-archive').onclick = () => tab('archive');
+function tab(which) { if (which !== 'dups') fromReview = false; if (which !== 'quick' && quick.length) { quick = []; show('q-page', false); rpc('leave_quick').catch(() => {}); } for (const t of ['review', 'quick', 'dups', 'done', 'skipped', 'progress', 'stock', 'archive']) { show(t, t === which); t === which ? $('tab-' + t).setAttribute('aria-current', 'page') : $('tab-' + t).removeAttribute('aria-current'); } $('tab-' + which).scrollIntoView({ block: 'nearest', inline: 'center' }); if (which === 'quick') { nextQuick(); refreshCounts(); } else if (which === 'dups') { nextDup(); refreshCounts(); } else if (which === 'done') done(); else if (which === 'skipped') { skipped(); refreshCounts(); } else if (which === 'progress') refreshCounts(); else if (which === 'stock') stockList(); else if (which === 'archive') archiveList(); else if (!product) next(); else refreshCounts(); }
 async function start() {
-  show('login', !session); show('nav', !!session); show('review', false); show('done', false); show('skipped', false); show('dups', false); show('quick', false); quick = []; show('progress', false); show('tab-progress', false); product = dup = null;
+  show('login', !session); show('nav', !!session); show('review', false); show('done', false); show('skipped', false); show('dups', false); show('quick', false); show('stock', false); show('archive', false); quick = []; show('progress', false); show('tab-progress', false); product = dup = null;
   if (!session) return $('email').focus();
   try { members = Object.fromEntries((await api('/rest/v1/members?select=user_id,name')).map(m => [m.user_id, m.name])); } catch { /* names are optional */ }
   if (session) { const back = sessionStorage.getItem('sunsik-tab'); sessionStorage.removeItem('sunsik-tab'); tab(back === 'quick' ? 'quick' : 'review'); }
