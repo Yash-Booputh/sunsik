@@ -1,4 +1,4 @@
-import { details, missing, label, barcodeKind } from './details.js?v=25';
+import { details, missing, label, barcodeKind } from './details.js?v=26';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -519,7 +519,9 @@ async function quickPhoto(q, file) {
   try {
     const blob = await shrink(file), path = q.id + '/' + crypto.randomUUID() + '.jpg';
     await api('/storage/v1/object/product-photos/' + path, { method: 'POST', body: blob, headers: { 'Content-Type': 'image/jpeg', 'cache-control': 'max-age=31536000' }, slow: true });
-    q.image = q.mine = URL_ + '/storage/v1/object/public/product-photos/' + path; if (q.why === 'Photo missing') q.mark(false);
+    const url = URL_ + '/storage/v1/object/public/product-photos/' + path;
+    if (!await rpc('quick_photo', { p_id: q.id, p_url: url })) throw new Fail('This product was released to someone else. Press Check again for new ones.');   // saved at once, so a refresh keeps it
+    q.image = q.mine = url; if (q.why === 'Photo missing') q.mark(false);
   } catch (e) { $('q-err').textContent = (e.status === 403 || /row-level|policy/i.test(e.message)) ? 'This product was released to someone else. Press Check again for new ones.' : e.message; }
   q.adding = false; if (q.card.isConnected) q.show(); quickButton();
 }
