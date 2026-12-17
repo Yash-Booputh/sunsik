@@ -1,0 +1,134 @@
+// This key is made to be public. The database only answers people who are logged in and on the members list.
+const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
+const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
+let session = JSON.parse(localStorage.getItem('sunsik') || 'null'), product = null, source = null, busy = false, lastKeep = 0, refreshing = null, members = {};
+
+class Fail extends Error { constructor(message, status) { super(message); this.status = status; } }
+async function send(path, opt = {}, auth = true) {
+  let r;
+  try {
+    r = await fetch(URL_ + path, { ...opt, signal: AbortSignal.timeout(20000), headers: { apikey: KEY, 'Content-Type': 'application/json', ...(auth ? { Authorization: 'Bearer ' + session.access_token } : {}), ...opt.headers } });
+  } catch { throw new Fail('No answer from the internet. Check your connection and try again.', 0); }
+  const text = await r.text(); let body = null; try { body = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
+  if (!r.ok) throw new Fail(body?.message || body?.msg || body?.error_description || 'Something went wrong (' + r.status + '). Try again.', r.status);
+  return body;
+}
+function save(s) { session = s && { access_token: s.access_token, refresh_token: s.refresh_token, expires_at: Date.now() + s.expires_in * 1000, user: s.user.id }; s ? localStorage.setItem('sunsik', JSON.stringify(session)) : localStorage.removeItem('sunsik'); }
+async function renew() {
+  const work = async () => {
+    const stored = JSON.parse(localStorage.getItem('sunsik') || 'null');            // another tab may have renewed already
+    if (stored && stored.access_token !== session.access_token && stored.expires_at - Date.now() > 60000) { session = stored; return; }
+    try { save(await send('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: JSON.stringify({ refresh_token: session.refresh_token }) }, false)); }
+    catch (e) { if (e.status >= 400 && e.status < 500 && e.status !== 429) { save(null); start(); throw new Fail('Please log in again.', 401); } throw e; }
+  };
+  refreshing ??= (navigator.locks ? navigator.locks.request('sunsik-login', work) : work()).finally(() => { refreshing = null; });
+  return refreshing;
+}
+async function api(path, opt) {
+  if (!session) throw new Fail('Please log in again.', 401);
+  if (session.expires_at - Date.now() < 60000) await renew();
+  try { return await send(path, opt); } catch (e) { if (e.status !== 401) throw e; await renew(); return send(path, opt); }
+}
+const rpc = (name, args = {}) => api('/rest/v1/rpc/' + name, { method: 'POST', body: JSON.stringify(args) });
+
+function setPhoto(url) {
+  const img = $('photo'); img.hidden = true; img.dataset.ok = ''; img.removeAttribute('src');
+  $('photo-msg').textContent = url ? 'Loading the photo...' : 'No photo found. Paste a link, or ask for a shop photo.';
+  if (url && /^https:\/\//.test(url)) { img.dataset.url = url; img.src = url; } else { img.dataset.url = ''; if (url) $('photo-msg').textContent = 'The link must start with https://'; }
+  buttons();
+}
+$('photo').onload = () => { $('photo').dataset.ok = '1'; show('photo', true); $('photo-msg').textContent = ''; buttons(); };
+$('photo').onerror = () => { if ($('photo').dataset.url) $('photo-msg').textContent = 'This photo will not open. Paste another link, or ask for a shop photo.'; buttons(); };
+function buttons() { $('approve').disabled = busy || !$('name').value.trim() || !$('photo').dataset.ok; $('needs').disabled = $('skip').disabled = busy; }
+
+function useSuggestion(s) {
+  $('name').value = s?.name || product.old_name; source = s?.source_url || null; $('image').value = '';
+  const l = $('label'); l.className = s ? s.confidence : 'none';
+  l.textContent = !s ? 'Nothing found online for this one.' : (s.confidence === 'confirmed' ? 'Confirmed: the barcode is on that page.' : 'Likely: look carefully before approving.') + (s.note ? ' ' + s.note : '');
+  const a = $('source'); a.hidden = !/^https:\/\//.test(source || ''); if (!a.hidden) a.href = source;
+  setPhoto(s?.image_url);
+}
+async function next() {
+  product = null; show('card', false); show('empty', false); $('err').textContent = '';
+  try {
+    const [p] = await rpc('claim_next'); refreshCounts();
+    if (!p) return show('empty', true);
+    const sugg = await api('/rest/v1/suggestions?select=*&order=id&product_id=eq.' + p.id);
+    product = p; lastKeep = Date.now();
+    $('old').textContent = p.old_name;
+    $('meta').textContent = [p.barcode ? 'Barcode ' + p.barcode : 'No barcode', p.price != null && 'Rs ' + Number(p.price).toFixed(2), p.category].filter(Boolean).join(' · ');
+    $('google').hidden = !p.barcode; $('google').href = 'https://www.google.com/search?q=' + encodeURIComponent(p.barcode || ''); $('gname').href = 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(p.old_name);
+    $('note').value = ''; $('stamp').className = ''; document.querySelector('details').open = false;
+    $('options').replaceChildren(...(sugg.length > 1 ? sugg.map(s => { const b = document.createElement('button'); b.type = 'button'; b.textContent = s.name; b.onclick = () => useSuggestion(s); return b; }) : []));
+    useSuggestion(sugg[0]); show('card', true);
+  } catch (e) { problem(e); }
+}
+function problem(e) {
+  if (!session) return;
+  if (e.status === 403) { $('err').textContent = ''; show('card', false); $('counts').textContent = 'Your login works, but you are not on the members list yet. Ask Yash to add you.'; return; }
+  if (!product) { $('counts').textContent = e.message; show('empty', true); return; }
+  $('err').textContent = e.message;
+}
+async function decide(action, stamp) {
+  if (busy || !product) return; busy = true; buttons(); $('err').textContent = '';
+  const id = product.id;
+  const args = { p_id: id, p_action: action, p_name: $('name').value, p_image: action === 'approve' ? $('photo').dataset.url : null, p_source: $('image').value ? null : source, p_note: $('note').value };
+  try {
+    try { await rpc('decide', args); }
+    catch (e) {                                  // the answer may have been lost after it was saved, so look before asking again
+      if (e.status !== 0 || action === 'skip') throw e;
+      const [now] = await api('/rest/v1/products?select=status,decided_by&id=eq.' + id);
+      if (now?.status === 'review' || now?.decided_by !== session.user) throw e;
+    }
+    if (stamp) { $('stamp').textContent = stamp; $('stamp').className = 'hit'; await new Promise(r => setTimeout(r, 650)); }
+    busy = false; await next();
+  } catch (e) {
+    busy = false; buttons();
+    if (/released to someone else/.test(e.message)) { await next(); $('err').textContent = 'You were away for a while, so the last product went back in the queue. Nothing was saved for it.'; } else problem(e);
+  }
+}
+async function refreshCounts() {
+  try {
+    const rows = await api('/rest/v1/products?select=status,locked_by,locked_until,old_name&limit=10000');
+    const n = s => rows.filter(r => r.status === s).length, out = [];
+    for (const [k, v] of [['left', n('review')], ['approved', n('approved')], ['need a shop photo', n('needs_photo')], ['in Odoo', n('applied')]]) { const s = document.createElement('span'), b = document.createElement('b'); b.textContent = v; s.append(b, ' ' + k); out.push(s); }
+    for (const r of rows) if (r.locked_by && r.locked_by !== session.user && new Date(r.locked_until) > new Date()) { const s = document.createElement('span'); s.textContent = (members[r.locked_by] || 'Someone') + ' is on: ' + r.old_name.slice(0, 40); out.push(s); }
+    $('counts').replaceChildren(...out);
+  } catch { /* the main action reports problems */ }
+}
+async function done() {
+  const q = $('find').value.trim().toLowerCase();
+  try {
+    const rows = (await api('/rest/v1/products?select=*&status=neq.review&order=decided_at.desc&limit=2000')).filter(p => !q || [p.new_name, p.old_name, p.barcode].join(' ').toLowerCase().includes(q));
+    $('list').replaceChildren(...rows.slice(0, 200).map(p => {
+      const li = document.createElement('li'), t = document.createElement('div'), s = document.createElement('strong'), m = document.createElement('small'); let i;
+      if (p.image_url) { i = document.createElement('img'); i.src = p.image_url; i.alt = ''; i.loading = 'lazy'; } else { i = document.createElement('span'); i.className = 'noimg'; }
+      s.textContent = p.new_name || p.old_name; m.textContent = [{ approved: 'Approved', needs_photo: 'Needs a shop photo', applied: 'In Odoo' }[p.status], members[p.decided_by], 'was: ' + p.old_name, p.note].filter(Boolean).join(' · '); t.append(s, m); li.append(i, t);
+      if (p.status !== 'applied') { const b = document.createElement('button'); b.textContent = 'Undo'; b.onclick = async () => { b.disabled = true; try { await rpc('reopen', { p_id: p.id }); done(); } catch (e) { b.disabled = false; m.textContent = e.message; } }; li.append(b); }
+      return li;
+    }));
+    if (!rows.length) { const li = document.createElement('li'); li.textContent = q ? 'Nothing matches that.' : 'Nothing here yet.'; $('list').append(li); }
+  } catch (e) { $('list').textContent = e.message; }
+}
+function tab(which) { for (const t of ['review', 'done']) { show(t, t === which); t === which ? $('tab-' + t).setAttribute('aria-current', 'page') : $('tab-' + t).removeAttribute('aria-current'); } if (which === 'done') done(); else if (!product) next(); else refreshCounts(); }
+async function start() {
+  show('login', !session); show('nav', !!session); show('review', false); show('done', false); product = null;
+  if (!session) return $('email').focus();
+  try { members = Object.fromEntries((await api('/rest/v1/members?select=user_id,name')).map(m => [m.user_id, m.name])); } catch { /* names are optional */ }
+  if (session) tab('review');
+}
+function active() { if (product && !busy && session && Date.now() - lastKeep > 60000) { lastKeep = Date.now(); rpc('keep_lock', { p_id: product.id }).catch(() => { lastKeep = 0; }); } }
+
+$('login').onsubmit = async e => {
+  e.preventDefault(); $('login-error').textContent = ''; const b = $('login').querySelector('button'); b.disabled = true;
+  try { save(await send('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email: $('email').value.trim(), password: $('password').value }) }, false)); $('password').value = ''; await start(); }
+  catch (x) { $('login-error').textContent = x.status === 400 ? 'Wrong email or password.' : x.message; } finally { b.disabled = false; }
+};
+$('logout').onclick = async () => { try { await api('/auth/v1/logout?scope=local', { method: 'POST' }); } catch { /* log out here anyway */ } save(null); start(); };
+$('approve').onclick = () => decide('approve', 'APPROVED'); $('needs').onclick = () => decide('needs_photo', 'SHOP PHOTO'); $('skip').onclick = () => decide('skip');
+$('name').oninput = buttons; $('image').onchange = () => setPhoto($('image').value.trim()); $('again').onclick = next;
+$('tab-review').onclick = () => tab('review'); $('tab-done').onclick = () => tab('done'); $('find').oninput = () => { clearTimeout(done.t); done.t = setTimeout(done, 300); };
+for (const ev of ['pointerdown', 'keydown', 'pointermove', 'scroll']) addEventListener(ev, active, { passive: true });
+const net = () => show('offline', !navigator.onLine); addEventListener('online', net); addEventListener('offline', net); net();
+setInterval(() => { if (session && !document.hidden && !$('review').hidden) refreshCounts(); }, 30000);
+start();

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src https: data:; connect-src https://eslhfandovtvvugltujn.supabase.co; base-uri 'none'; form-action 'none'">
+<title>Sunsik product check</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ffdd00'/%3E%3Cpath d='M8 17l6 6L25 9' fill='none' stroke='%23c8141b' stroke-width='5'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>SUNSIK</h1>
+  <nav id="nav" hidden>
+    <button id="tab-review" aria-current="page">Review</button>
+    <button id="tab-done">Done</button>
+    <button id="logout" class="quiet">Log out</button>
+  </nav>
+</header>
+<div id="offline" role="status" hidden>No internet. Your product is safe, so just wait and try again.</div>
+<main>
+  <form id="login" class="page" hidden>
+    <h2>Log in</h2>
+    <label>Email <input id="email" type="email" autocomplete="username" required></label>
+    <label>Password <input id="password" type="password" autocomplete="current-password" required></label>
+    <button class="approve">Log in</button>
+    <p id="login-error" class="error" role="alert"></p>
+  </form>
+
+  <section id="review" hidden>
+    <div id="counts" aria-live="polite"></div>
+    <article id="card" class="page" hidden>
+      <div class="photo">
+        <img id="photo" alt="Suggested photo of the product">
+        <p id="photo-msg"></p>
+        <span id="stamp" aria-hidden="true"></span>
+      </div>
+      <div class="facts">
+        <p class="lbl">Name in Odoo now</p>
+        <p id="old"></p>
+        <p id="meta"></p>
+        <p id="label"></p>
+        <label for="name" class="lbl">New name</label>
+        <textarea id="name" rows="2" maxlength="200"></textarea>
+        <div id="options"></div>
+        <details><summary>Use another photo</summary>
+          <label>Paste the photo's link <input id="image" type="url" placeholder="https://..."></label></details>
+        <label class="lbl" for="note">Note (optional)</label>
+        <input id="note" maxlength="300" placeholder="Anything the shop should know">
+        <p class="links"><a id="source" target="_blank" rel="noopener noreferrer">Open the page it came from</a>
+          <a id="google" target="_blank" rel="noopener noreferrer">Search the barcode</a>
+          <a id="gname" target="_blank" rel="noopener noreferrer">Search the name</a></p>
+      </div>
+      <div class="actions">
+        <button id="approve" class="approve">Approve</button>
+        <button id="needs">Needs a shop photo</button>
+        <button id="skip" class="quiet">Skip for now</button>
+      </div>
+      <p id="err" class="error" role="alert"></p>
+    </article>
+    <div id="empty" class="page" hidden><h2>All caught up</h2><p>No products are waiting. The other person may still have one open.</p><button id="again">Check again</button></div>
+  </section>
+
+  <section id="done" hidden><div class="page"><h2>Done</h2><input id="find" type="search" placeholder="Find a product or barcode" aria-label="Find a product or barcode"><ul id="list"></ul></div></section>
+</main>
+<script src="app.js" type="module"></script>
+</body>
+</html>
