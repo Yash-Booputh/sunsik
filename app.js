@@ -1,4 +1,4 @@
-import { details, missing, label, barcodeKind } from './details.js?v=9';
+import { details, missing, label, barcodeKind } from './details.js?v=10';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -133,9 +133,10 @@ async function checkVersion() { try { const v = (await (await fetch('./?' + Date
 setInterval(() => { if (!document.hidden) checkVersion(); }, 180000);
 // With two people, Skip hands the product to the other one.
 const other = () => { const o = Object.keys(members).filter(id => id !== session?.user); return o.length === 1 ? members[o[0]] : 'someone else'; };
+const bothSkipped = p => { const all = Object.keys(members); return p.status === 'review' && all.length > 0 && all.every(id => (p.skipped_by || []).includes(id)); };
 async function nothingLeft() {
   show('empty', true); $('waiting').textContent = ''; show('takeback', false);
-  try { const n = (await api('/rest/v1/products?select=skipped_by&status=eq.review&limit=10000')).filter(p => p.skipped_by.includes(session.user)).length; if (n && !product) { $('waiting').textContent = n + (n === 1 ? ' product you skipped is' : ' products you skipped are') + ' waiting for ' + other() + '.'; show('takeback', true); } } catch { /* only extra information */ }
+  try { const n = (await api('/rest/v1/products?select=status,skipped_by&status=eq.review&limit=10000')).filter(p => p.skipped_by.includes(session.user) && !bothSkipped(p)).length; if (n && !product) { $('waiting').textContent = n + (n === 1 ? ' product you skipped is' : ' products you skipped are') + ' waiting for ' + other() + '.'; show('takeback', true); } } catch { /* only extra information */ }
 }
 async function next() {
   if (newer && sessionStorage.getItem('sunsik-v') !== newer) { sessionStorage.setItem('sunsik-v', newer); location.reload(); return; }
@@ -189,7 +190,7 @@ async function decide(action, said) {
 }
 async function openAgain(id) {
   if (busy) return;
-  try { await rpc('open_product', { p_id: id }); product = null; tab('review'); } catch (e) { toast(e.message); if (!$('done').hidden) done(); }
+  try { await rpc('open_product', { p_id: id }); product = null; tab('review'); } catch (e) { toast(e.message); if (!$('done').hidden) done(); if (!$('skipped').hidden) skipped(); }
 }
 function toast(text, undoId) {
   clearTimeout(toast.t); $('toast-text').textContent = text; $('undo').hidden = !undoId; show('toast', true); toast.t = setTimeout(() => show('toast', false), 6000);
@@ -197,30 +198,39 @@ function toast(text, undoId) {
 }
 async function refreshCounts() {
   try {
-    const rows = await api('/rest/v1/products?select=status,auto,locked_by,locked_until,old_name&limit=10000');
+    const rows = await api('/rest/v1/products?select=status,auto,skipped_by,locked_by,locked_until,old_name&limit=10000');
     const n = s => rows.filter(r => r.status === s).length, who = [];
     for (const r of rows) if (r.locked_by && r.locked_by !== session.user && new Date(r.locked_until) > new Date()) who.push((members[r.locked_by] || 'Someone') + ' is checking: ' + r.old_name.slice(0, 50));
-    $('left').textContent = n('review'); $('sorted').textContent = rows.length - n('review'); const auto = rows.filter(r => r.auto && r.status !== 'review').length; $('counts').textContent = auto + ' added automatically, ' + (n('approved') + n('applied') - auto) + ' approved by us, ' + n('needs_photo') + ' need a photo, ' + n('applied') + ' in Odoo'; $('who').textContent = who.join(' · ');
+    const both = rows.filter(bothSkipped).length; $('left').textContent = n('review') - both; $('nskipped').textContent = both; $('sorted').textContent = rows.length - n('review'); const auto = rows.filter(r => r.auto && r.status !== 'review').length; $('counts').textContent = auto + ' added automatically, ' + (n('approved') + n('applied') - auto) + ' approved by us, ' + n('needs_photo') + ' need a photo, ' + n('applied') + ' in Odoo'; $('who').textContent = who.join(' · ');
   } catch { /* the main action reports problems */ }
 }
-const HOW = p => p.auto ? 'Added automatically' : p.status === 'needs_photo' ? 'Needs a photo' : 'Approved by ' + (members[p.decided_by] || 'someone');
+const HOW = p => p.status === 'review' ? 'Skipped by both' : p.auto ? 'Added automatically' : p.status === 'needs_photo' ? 'Needs a photo' : 'Approved by ' + (members[p.decided_by] || 'someone');
 let shown = 60;
+function row(p) {
+  const li = document.createElement('li'), b = document.createElement('button'), t = document.createElement('span'), s = document.createElement('strong'), m = document.createElement('small'); let i;
+  if (p.image_url) { i = document.createElement('img'); i.src = p.image_url; i.alt = ''; i.loading = 'lazy'; } else { i = document.createElement('span'); i.className = 'noimg'; }
+  s.textContent = p.new_name || p.old_name; m.textContent = HOW(p) + (p.status === 'applied' ? ' · In Odoo' : ''); t.append(s, m); b.append(i, t); b.onclick = () => detail(p); li.append(b); return li;
+}
+async function skipped() {
+  try {
+    const rows = (await api('/rest/v1/products?select=*&status=eq.review&order=rank&limit=10000')).filter(bothSkipped);
+    const found = rows.length ? await api('/rest/v1/suggestions?select=product_id,name,image_url,source_url&order=id&product_id=in.(' + rows.map(p => p.id).join() + ')') : [];
+    $('skipped-text').textContent = rows.length ? 'Open one when you know what it is.' : 'Nothing here. A product comes here when you both skip it.';
+    $('skipped-list').replaceChildren(...rows.map(p => { const s = found.find(s => s.product_id === p.id); return row({ ...p, new_name: p.new_name || s?.name, image_url: p.image_url || s?.image_url, source_url: p.source_url || s?.source_url }); }));
+  } catch (e) { $('skipped-text').textContent = e.message; }
+}
 async function done() {
   const q = $('find').value.trim().toLowerCase(), f = $('only').value;
   try {
     const rows = (await api('/rest/v1/products?select=*&status=neq.review&order=decided_at.desc,rank&limit=10000')).filter(p => (!f || (f === 'auto' ? p.auto : f === 'us' ? !p.auto && p.status !== 'needs_photo' : p.status === f)) && (!q || [p.new_name, p.old_name, p.barcode].join(' ').toLowerCase().includes(q)));
-    $('list').replaceChildren(...rows.slice(0, shown).map(p => {
-      const li = document.createElement('li'), b = document.createElement('button'), t = document.createElement('span'), s = document.createElement('strong'), m = document.createElement('small'); let i;
-      if (p.image_url) { i = document.createElement('img'); i.src = p.image_url; i.alt = ''; i.loading = 'lazy'; } else { i = document.createElement('span'); i.className = 'noimg'; }
-      s.textContent = p.new_name || p.old_name; m.textContent = HOW(p) + (p.status === 'applied' ? ' · In Odoo' : ''); t.append(s, m); b.append(i, t); b.onclick = () => detail(p); li.append(b); return li;
-    }));
+    $('list').replaceChildren(...rows.slice(0, shown).map(row));
     show('more', rows.length > shown);
     if (!rows.length) { const li = document.createElement('li'); li.textContent = q || f ? 'Nothing matches that.' : 'Nothing here yet.'; $('list').append(li); }
   } catch (e) { $('list').textContent = e.message; }
 }
 async function detail(p) {
   $('d-img').hidden = !p.image_url; $('d-none').hidden = !!p.image_url; p.image_url ? $('d-img').src = p.image_url : $('d-img').removeAttribute('src');
-  $('d-name').textContent = p.new_name || p.old_name; $('d-change').textContent = p.status === 'needs_photo' ? 'Add photo' : 'Change'; $('d-change').hidden = p.status === 'applied';
+  $('d-name').textContent = p.new_name || p.old_name; $('d-change').textContent = p.status === 'review' ? 'Do it now' : p.status === 'needs_photo' ? 'Add photo' : 'Change'; $('d-change').hidden = p.status === 'applied';
   let found = null; try { found = await api('/rest/v1/suggestions?select=image_url&product_id=eq.' + p.id); } catch { /* shown without it */ }
   const online = found?.some(s => s.image_url), ours = p.image_url?.startsWith(URL_), site = p.source_url || p.image_url, host = !ours && site ? new URL(site).hostname.replace('www.', '') : '';
   const photo = ours ? 'Added by us.' + (found ? online ? ' It replaced the one found online.' : ' None was found online.' : '') : p.image_url ? 'Found online: ' + host : 'Still needed.' + (found && !online ? ' None was found online.' : '');
@@ -229,9 +239,9 @@ async function detail(p) {
   $('d-list').replaceChildren(...rows.filter(r => r[1]).flatMap(([k, v]) => { const x = document.createElement('dt'), y = document.createElement('dd'); x.textContent = k; y.textContent = v; return [x, y]; }));
   $('d-change').onclick = () => { $('detail').close(); openAgain(p.id); }; if (!$('detail').open) $('detail').showModal();
 }
-function tab(which) { for (const t of ['review', 'done']) { show(t, t === which); t === which ? $('tab-' + t).setAttribute('aria-current', 'page') : $('tab-' + t).removeAttribute('aria-current'); } if (which === 'done') done(); else if (!product) next(); else refreshCounts(); }
+function tab(which) { for (const t of ['review', 'done', 'skipped']) { show(t, t === which); t === which ? $('tab-' + t).setAttribute('aria-current', 'page') : $('tab-' + t).removeAttribute('aria-current'); } if (which === 'done') done(); else if (which === 'skipped') { skipped(); refreshCounts(); } else if (!product) next(); else refreshCounts(); }
 async function start() {
-  show('login', !session); show('nav', !!session); show('review', false); show('done', false); product = null;
+  show('login', !session); show('nav', !!session); show('review', false); show('done', false); show('skipped', false); product = null;
   if (!session) return $('email').focus();
   try { members = Object.fromEntries((await api('/rest/v1/members?select=user_id,name')).map(m => [m.user_id, m.name])); } catch { /* names are optional */ }
   if (session) tab('review');
@@ -244,9 +254,9 @@ $('login').onsubmit = async e => {
   catch (x) { $('login-error').textContent = x.status === 400 ? 'Wrong email or password.' : x.message; } finally { b.disabled = false; }
 };
 $('logout').onclick = async () => { try { await api('/auth/v1/logout?scope=local', { method: 'POST' }); } catch { /* log out here anyway */ } save(null); start(); };
-$('approve').onclick = () => decide('approve', 'Approved'); $('needs').onclick = () => decide('needs_photo', 'Sent for a shop photo'); $('skip').onclick = () => decide('skip', 'Skipped. It goes to ' + other() + '.');
+$('approve').onclick = () => decide('approve', 'Approved'); $('needs').onclick = () => decide('needs_photo', 'Sent for a shop photo'); $('skip').onclick = () => decide('skip', (product?.skipped_by || []).some(id => id !== session.user) ? 'You both skipped it. It is now in Skipped.' : 'Skipped. It goes to ' + other() + '.');
 $('name').oninput = buttons; $('image').onchange = () => setPhoto($('image').value.trim()); $('again').onclick = next; $('takeback').onclick = async () => { try { await rpc('take_back_skipped'); await next(); } catch (e) { problem(e); } };
-$('tab-review').onclick = () => tab('review'); $('tab-done').onclick = () => tab('done'); $('only').onchange = () => { shown = 60; done(); }; $('more').onclick = () => { shown += 60; done(); }; $('d-close').onclick = () => $('detail').close();
+$('tab-review').onclick = () => tab('review'); $('tab-done').onclick = () => tab('done'); $('tab-skipped').onclick = () => tab('skipped'); $('only').onchange = () => { shown = 60; done(); }; $('more').onclick = () => { shown += 60; done(); }; $('d-close').onclick = () => $('detail').close();
 $('add').onclick = () => $('file').click(); $('file').onchange = () => { openCrop($('file').files[0]); $('file').value = ''; };
 addEventListener('paste', e => { const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (f && !$('review').hidden) { e.preventDefault(); openCrop(f); } });
 for (const t of ['dragover', 'drop']) addEventListener(t, e => { e.preventDefault(); if (t === 'drop' && !$('review').hidden) openCrop([...e.dataTransfer.files].find(f => f.type.startsWith('image/'))); });
