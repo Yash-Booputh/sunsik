@@ -1,4 +1,4 @@
-import { details, missing, label, barcodeKind } from './details.js?v=19';
+import { details, missing, label, barcodeKind } from './details.js?v=20';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -315,9 +315,11 @@ async function lookAlikes(p) {
   $('same-list').replaceChildren(...rows.map(r => {
     const li = document.createElement('li'), t = document.createElement('span'), s = document.createElement('strong'), m = document.createElement('small'), b = document.createElement('button'); let i;
     if (r.image_url) { i = document.createElement('img'); i.src = r.image_url; i.alt = ''; } else { i = document.createElement('span'); i.className = 'noimg'; }
-    s.textContent = r.name; m.textContent = [r.status === 'review' ? 'Not sorted yet' : 'Already sorted', money(r.price), r.barcode ? 'Barcode ' + r.barcode : 'No barcode', r.info ? (r.info.last ? 'Last sold ' + when(r.info.last) : 'Never sold') : ''].filter(Boolean).join(' · ');
+    s.textContent = r.name; m.textContent = [r.status === 'review' ? 'Not sorted yet' : 'Already sorted', r.barcode ? 'Barcode ' + r.barcode : 'No barcode', r.info ? (r.info.last ? 'Last sold ' + when(r.info.last) : 'Never sold') : ''].filter(Boolean).join(' · ');
     b.type = 'button'; b.textContent = 'Compare'; b.onclick = async () => { b.disabled = true; try { await rpc('compare_products', { p_a: p.id, p_b: r.id }); fromReview = true; dup = null; tab('dups'); window.scrollTo(0, 0); } catch (e) { b.disabled = false; problem(e); } };
-    t.append(s, m); li.append(i, t, b); return li;
+    const c = document.createElement('b'), gap = r.price == null || p.price == null ? null : +r.price - +p.price, d = document.createElement('em');   // both prices side by side, so a difference is seen at once
+    c.textContent = r.price == null ? 'No price' : money(+r.price); d.textContent = gap === null ? '' : Math.abs(gap) < 0.06 ? 'Same price' : 'Rs ' + Math.abs(gap).toFixed(2).replace(/\.00$/, '') + (gap > 0 ? ' more than this one' : ' less than this one'); d.classList.toggle('lost', gap !== null && Math.abs(gap) >= 0.06);
+    const l = document.createElement('span'); l.className = 'cost'; l.append(c, d); t.append(s, l, m); li.append(i, t, b); return li;
   }));
   show('same', true);
 }
