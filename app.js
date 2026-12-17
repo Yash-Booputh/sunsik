@@ -1,4 +1,4 @@
-import { details, missing, label, barcodeKind } from './details.js?v=13';
+import { details, missing, label, barcodeKind } from './details.js?v=14';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -151,6 +151,7 @@ async function next() {
     product = p; lastKeep = Date.now();
     $('price').textContent = p.price == null ? 'Not set' : 'Rs ' + Number(p.price).toFixed(2); const own = barcodeKind(p.barcode) === 'inhouse'; $('code').textContent = p.barcode ? p.barcode + (own ? ' (in-house code)' : '') : 'None';
     $('google').hidden = !p.barcode || own; $('google').href = 'https://www.google.com/search?q=' + encodeURIComponent(p.barcode || ''); $('gimg').href = 'https://www.google.com/search?udm=2&q=' + encodeURIComponent([own ? '' : p.barcode, sugg[0]?.name || p.old_name].filter(Boolean).join(' '));
+    $('sales').replaceChildren(...(p.info ? pairs([['Sold in 12 months', p.info.q12 || 0], ['Stock in Odoo', p.info.stock || 0], ...saleFacts(p.info)]) : [])); lookAlikes(p);
     const from = (p.skipped_by || []).filter(id => id !== session.user); show('passed', from.length > 0); $('passed').textContent = from.length ? (members[from.at(-1)] || 'Someone') + ' skipped this one and passed it to you.' : '';
     $('note').value = ''; document.querySelector('details').open = false;
     const choice = (title, name, use) => {
@@ -254,8 +255,24 @@ async function detail(p) {
   $('d-change').onclick = () => { $('detail').close(); openAgain(p.id); }; if (!$('detail').open) $('detail').showModal();
 }
 // Duplicates: two products in Odoo share one barcode. A person decides, because sometimes only the barcode is wrong.
-let dup = null, dupBusy = false;
+let dup = null, dupBusy = false, fromReview = false;
 const money = v => v == null ? 'Not set' : 'Rs ' + Number(v).toFixed(2), when = s => new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }), ago = s => { const d = Math.round((Date.now() - new Date(s)) / 864e5); return d < 1 ? 'today' : d < 60 ? d + (d === 1 ? ' day' : ' days') + ' ago' : Math.round(d / 30.4) + ' months ago'; }, month = s => s ? new Date(s + '-15').toLocaleString('en-GB', { month: 'short', year: 'numeric' }) : 'Never';
+const pairs = rows => rows.flatMap(([k, v]) => { const x = document.createElement('dt'), y = document.createElement('dd'); x.textContent = k; y.textContent = v; return [x, y]; });
+const saleFacts = f => [['Sold in all', f.all ? f.all + ' (' + (f.m1 || 0) + ' in the last month)' : 'Never'], ['Last sold', f.last ? when(f.last) + ' at ' + f.last.slice(11) + ' (' + ago(f.last) + ')' : 'Never'], ...(f.last ? [['Sold at', f.shop], ['Price paid', money(f.paid)]] : []), ['Added to Odoo', f.made ? when(f.made) : 'Not known']];
+// Review: other products that may be the same one, because a missing or different barcode hides them from the Duplicates screen.
+async function lookAlikes(p) {
+  show('same', false); let rows; try { rows = await rpc('similar_products', { p_id: p.id }); } catch { return; }
+  if (!rows.length || product !== p) return;
+  $('same-title').textContent = rows.some(r => r.same_name) ? 'This may be a duplicate' : 'Similar products';
+  $('same-list').replaceChildren(...rows.map(r => {
+    const li = document.createElement('li'), t = document.createElement('span'), s = document.createElement('strong'), m = document.createElement('small'), b = document.createElement('button'); let i;
+    if (r.image_url) { i = document.createElement('img'); i.src = r.image_url; i.alt = ''; } else { i = document.createElement('span'); i.className = 'noimg'; }
+    s.textContent = r.name; m.textContent = [r.status === 'review' ? 'Not sorted yet' : 'Already sorted', money(r.price), r.barcode ? 'Barcode ' + r.barcode : 'No barcode', r.info ? (r.info.last ? 'Last sold ' + when(r.info.last) : 'Never sold') : ''].filter(Boolean).join(' · ');
+    b.type = 'button'; b.textContent = 'Compare'; b.onclick = async () => { b.disabled = true; try { await rpc('compare_products', { p_a: p.id, p_b: r.id }); fromReview = true; dup = null; tab('dups'); window.scrollTo(0, 0); } catch (e) { b.disabled = false; problem(e); } };
+    t.append(s, m); li.append(i, t, b); return li;
+  }));
+  show('same', true);
+}
 function pick(item, keepPrice) {
   dup.keep = item.product_id; for (const b of $('copies').children) b.setAttribute('aria-pressed', +b.dataset.id === item.product_id);
   if (!keepPrice) $('dup-price').value = (item.price > 1 ? item.price : Math.max(...dup.items.map(i => +i.price))).toFixed(2).replace(/\.0\d$/, '');
@@ -272,14 +289,14 @@ async function nextDup(force) {
     const items = (await api('/rest/v1/dup_items?select=*&group_id=eq.' + g.id)).map(i => ({ ...i, price: +i.price })).sort((x, y) => y.sold - x.sold || (y.last_sold || '').localeCompare(x.last_sold || '') || y.stock - x.stock), ids = items.map(i => i.product_id).join();
     let pics = []; try { pics = [...await api('/rest/v1/products?select=id,image_url&image_url=not.is.null&id=in.(' + ids + ')'), ...(await api('/rest/v1/suggestions?select=id:product_id,image_url&image_url=not.is.null&product_id=in.(' + ids + ')'))]; } catch { /* photos are extra */ }
     dup = { ...g, items };
-    $('dup-code').textContent = 'Both use barcode ' + g.barcode + (barcodeKind(g.barcode) === 'inhouse' ? ' (in-house code)' : '');
+    $('dup-code').textContent = g.barcode ? 'Both use barcode ' + g.barcode + (barcodeKind(g.barcode) === 'inhouse' ? ' (in-house code)' : '') : 'They have the same or a similar name.';
     const from = g.skipped_by.filter(id => id !== session.user); show('dup-passed', from.length > 0); $('dup-passed').textContent = from.length ? (members[from.at(-1)] || 'Someone') + ' skipped this one and passed it to you.' : '';
     const kinds = ['Year', 'Edition', 'Grade', 'Colour', 'Number', 'Size', 'Count'].filter(k => { const v = items.map(i => details(i.name).filter(d => d.kind === k).map(d => d.key).sort().join()).filter(Boolean); return v.length > 1 && new Set(v).size > 1; });
     show('dup-warn', kinds.length > 0); $('dup-warn').textContent = 'Look carefully. The names show a different ' + kinds.join(', ').toLowerCase() + '.';
     $('copies').replaceChildren(...items.map((i, n) => {
       const b = document.createElement('button'), s = document.createElement('strong'), dl = document.createElement('dl'), tag = document.createElement('small'), pic = pics.find(p => p.id === i.product_id); b.type = 'button'; b.dataset.id = i.product_id;
       tag.textContent = n === 0 && i.sold > items[1].sold ? 'Sells the most' : ''; s.textContent = i.name;
-      dl.append(...[['Price', money(i.price)], ['Sold in 12 months', i.sold], ['Stock in Odoo', i.stock], ...(i.info ? [['Sold in all', i.info.all ? i.info.all + ' (' + (i.info.m1 || 0) + ' in the last month)' : 'Never'], ['Last sold', i.info.last ? when(i.info.last) + ' at ' + i.info.last.slice(11) + ' (' + ago(i.info.last) + ')' : 'Never'], ...(i.info.last ? [['Sold at', i.info.shop], ['Price paid', money(i.info.paid)]] : []), ['Added to Odoo', i.info.made ? when(i.info.made) : 'Not known']] : [['Last sold', month(i.last_sold)]])].flatMap(([k, v]) => { const x = document.createElement('dt'), y = document.createElement('dd'); x.textContent = k; y.textContent = v; return [x, y]; }));
+      dl.append(...pairs([['Price', money(i.price)], ['Sold in 12 months', i.sold], ['Stock in Odoo', i.stock], ...(i.info ? saleFacts(i.info) : [['Last sold', month(i.last_sold)]])]));
       if (pic) { const im = document.createElement('img'); im.src = pic.image_url; im.alt = ''; b.append(im); } b.append(tag, s, dl); b.onclick = () => pick(i); return b;
     }));
     pick(items[0]); const near = Math.abs(items[0].price - items[1].price) < 0.06, prices = near ? [1] : [...new Set(items.map(i => i.price.toFixed(2)))];
@@ -293,7 +310,7 @@ async function decideDup(action, said) {
   try {
     try { await rpc('decide_dup', { p_id: g.id, p_action: action, p_keep: action === 'merge' ? g.keep : null, p_price: action === 'merge' ? price : null }); }
     catch (e) { if (e.status !== 0 || action === 'skip') throw e; const [now] = await api('/rest/v1/dup_groups?select=status,decided_by&id=eq.' + g.id); if (now?.status !== action || now.decided_by !== session.user) throw e; }
-    toast(said, action === 'skip' ? null : () => undoDup(g.id)); dupBusy = false; dup = null; await nextDup(); refreshCounts(); if ($('dup-done').open) dupList();
+    toast(said, action === 'skip' ? null : () => undoDup(g.id)); dupBusy = false; dup = null; if (fromReview) { fromReview = false; product = null; tab('review'); return; } await nextDup(); refreshCounts(); if ($('dup-done').open) dupList();
   } catch (e) { dupBusy = false; if (/already has this one/.test(e.message)) { dup = null; toast(other() + ' already has that one. Here is the next.'); await nextDup(); } else $('dup-err').textContent = e.message; }
   finally { all.forEach(b => { b.disabled = false; }); }
 }
@@ -303,15 +320,15 @@ async function dupList() {
     const rows = await api('/rest/v1/dup_groups?select=*,dup_items(product_id,name)&status=in.(merge,different)&order=decided_at.desc&limit=1000');
     $('dup-list').replaceChildren(...rows.map(g => {
       const li = document.createElement('li'), t = document.createElement('span'), s = document.createElement('strong'), m = document.createElement('small'), b = document.createElement('button'), keep = g.dup_items.find(i => i.product_id === g.keep_id), rest = g.dup_items.filter(i => i !== keep).map(i => i.name).join(' / ');
-      li.className = 'plain'; s.textContent = keep ? keep.name : rest; m.textContent = (keep ? 'Keep at ' + money(g.price) + '. Archive: ' + rest : 'Different products, one barcode is wrong') + ' · ' + (members[g.decided_by] || 'Someone'); b.textContent = 'Undo'; b.onclick = () => undoDup(g.id); t.append(s, m); li.append(t, b); return li;
+      li.className = 'plain'; s.textContent = keep ? keep.name : rest; m.textContent = (keep ? 'Keep at ' + money(g.price) + '. Archive: ' + rest : (g.kind === 'name' ? 'Different products' : 'Different products, one barcode is wrong')) + ' · ' + (members[g.decided_by] || 'Someone'); b.textContent = 'Undo'; b.onclick = () => undoDup(g.id); t.append(s, m); li.append(t, b); return li;
     }));
     if (!rows.length) { const li = document.createElement('li'); li.textContent = 'Nothing yet.'; $('dup-list').append(li); }
   } catch (e) { $('dup-list').textContent = e.message; }
 }
-$('dup-keep').onclick = () => decideDup('merge', 'Saved. The copy you kept goes to Review for its name and photo.'); $('dup-diff').onclick = () => decideDup('different', 'Saved. Both go to Review for their name and photo.'); $('dup-skip').onclick = () => decideDup('skip', 'Skipped. It goes to ' + other() + '.');
+$('dup-keep').onclick = () => decideDup('merge', fromReview ? 'Saved. The other copy will be archived later.' : 'Saved. The copy you kept goes to Review for its name and photo.'); $('dup-diff').onclick = () => decideDup('different', fromReview ? 'Saved as different products.' : 'Saved. Both go to Review for their name and photo.'); $('dup-skip').onclick = () => decideDup('skip', 'Skipped. It goes to ' + other() + '.');
 $('dup-again').onclick = () => nextDup(); $('dup-back').onclick = async () => { try { await rpc('take_back_dups'); await nextDup(); } catch (e) { $('dup-wait').textContent = e.message; } };
 $('dup-done').ontoggle = () => { if ($('dup-done').open) dupList(); };
-function tab(which) { for (const t of ['review', 'dups', 'done', 'skipped', 'progress']) { show(t, t === which); t === which ? $('tab-' + t).setAttribute('aria-current', 'page') : $('tab-' + t).removeAttribute('aria-current'); } if (which === 'dups') { nextDup(); refreshCounts(); } else if (which === 'done') done(); else if (which === 'skipped') { skipped(); refreshCounts(); } else if (which === 'progress') refreshCounts(); else if (!product) next(); else refreshCounts(); }
+function tab(which) { if (which !== 'dups') fromReview = false; for (const t of ['review', 'dups', 'done', 'skipped', 'progress']) { show(t, t === which); t === which ? $('tab-' + t).setAttribute('aria-current', 'page') : $('tab-' + t).removeAttribute('aria-current'); } if (which === 'dups') { nextDup(); refreshCounts(); } else if (which === 'done') done(); else if (which === 'skipped') { skipped(); refreshCounts(); } else if (which === 'progress') refreshCounts(); else if (!product) next(); else refreshCounts(); }
 async function start() {
   show('login', !session); show('nav', !!session); show('review', false); show('done', false); show('skipped', false); show('dups', false); show('progress', false); show('tab-progress', false); product = dup = null;
   if (!session) return $('email').focus();
