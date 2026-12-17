@@ -10,7 +10,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23f26b6e'/%3E%3Cpath d='M9 17l5 5 9-12' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <header>
@@ -41,10 +41,10 @@
         <p class="hint">You can also paste a copied photo, or drop one on the box.</p>
       </div>
       <div class="facts">
-        <label for="name">Name</label>
+        <div id="options" role="group" aria-label="Choose a name"></div>
+        <label for="name">Final name (you can edit it)</label>
         <textarea id="name" rows="2" maxlength="200"></textarea>
-        <div id="options"></div>
-        <dl><dt>Was</dt><dd id="old"></dd><dt>Price</dt><dd id="price"></dd><dt>Barcode</dt><dd id="code"></dd></dl>
+        <dl><dt>Price</dt><dd id="price"></dd><dt>Barcode</dt><dd id="code"></dd></dl>
         <p id="label"></p>
         <div class="actions">
           <button id="approve" class="primary">Approve</button>
@@ -65,6 +65,6 @@
   <section id="done" hidden><h2>Done</h2><p id="counts"></p><p id="who"></p><input id="find" type="search" placeholder="Find a product or barcode" aria-label="Find a product or barcode"><label class="only"><input id="only" type="checkbox"> Only show products that need a photo</label><ul id="list"></ul></section>
 </main>
 <div id="toast" role="status" hidden><span id="toast-text"></span><button id="undo">Undo</button></div>
-<script src="app.js?v=4" type="module"></script>
+<script src="app.js?v=5" type="module"></script>
 </body>
 </html>

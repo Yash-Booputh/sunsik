@@ -39,7 +39,7 @@ function setPhoto(url) {
 }
 $('photo').onload = () => { $('photo').dataset.ok = '1'; show('photo', true); $('photo-msg').textContent = ''; buttons(); };
 $('photo').onerror = () => { if ($('photo').dataset.url) $('photo-msg').textContent = 'This photo will not open'; buttons(); };
-function buttons() { $('add').textContent = $('photo').dataset.url ? 'Change photo' : 'Add photo'; $('add').disabled = busy; $('approve').disabled = busy || !$('name').value.trim() || !$('photo').dataset.ok; $('needs').disabled = $('skip').disabled = busy; }
+function buttons() { $('add').textContent = $('photo').dataset.url ? 'Change photo' : 'Add photo'; $('add').disabled = busy; for (const b of $('options').children) b.setAttribute('aria-pressed', b.dataset.name === $('name').value.trim()); $('approve').disabled = busy || !$('name').value.trim() || !$('photo').dataset.ok; $('needs').disabled = $('skip').disabled = busy; }
 
 // Shrinks the photo, then saves it under this product. The database refuses it if someone else has the product open.
 async function addPhoto(file) {
@@ -77,11 +77,15 @@ async function next() {
     if (!p) return show('empty', true);
     const sugg = await api('/rest/v1/suggestions?select=*&order=id&product_id=eq.' + p.id);
     product = p; lastKeep = Date.now();
-    $('old').textContent = p.old_name;
     $('price').textContent = p.price == null ? 'Not set' : 'Rs ' + Number(p.price).toFixed(2); $('code').textContent = p.barcode || 'None';
     $('google').hidden = !p.barcode; $('google').href = 'https://www.google.com/search?q=' + encodeURIComponent(p.barcode || ''); $('gname').href = 'https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(p.old_name);
     $('note').value = ''; document.querySelector('details').open = false;
-    $('options').replaceChildren(...(sugg.length > 1 ? sugg.map(s => { const b = document.createElement('button'); b.type = 'button'; b.textContent = s.name; b.onclick = () => useSuggestion(s); return b; }) : []));
+    const choice = (title, name, use) => {
+      const b = document.createElement('button'), t = document.createElement('small'), n = document.createElement('span');
+      b.type = 'button'; b.dataset.name = name; t.textContent = title; n.textContent = name; b.append(t, n); b.onclick = () => { use(); buttons(); }; return b;
+    };
+    $('options').replaceChildren(choice('Original name', p.old_name, () => { $('name').value = p.old_name; }),
+      ...sugg.map((s, i) => choice(sugg.length > 1 ? 'Suggestion ' + (i + 1) : 'Suggested name', s.name, () => { if (sugg.length > 1) useSuggestion(s); else $('name').value = s.name; })));
     useSuggestion(sugg[0]);
     if (p.new_name) {                              // opened again: start from what was saved last time
       $('name').value = p.new_name; $('note').value = p.note || '';
