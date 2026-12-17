@@ -49,7 +49,7 @@ function useSuggestion(s) {
   setPhoto(s?.image_url);
 }
 async function next() {
-  product = null; show('card', false); show('empty', false); $('err').textContent = '';
+  product = null; show('card', false); show('empty', false); $('err').textContent = $('msg').textContent = '';
   try {
     const [p] = await rpc('claim_next'); refreshCounts();
     if (!p) return show('empty', true);
@@ -65,8 +65,8 @@ async function next() {
 }
 function problem(e) {
   if (!session) return;
-  if (e.status === 403) { $('err').textContent = ''; show('card', false); $('counts').textContent = 'Your login works, but you are not on the members list yet. Ask Yash to add you.'; return; }
-  if (!product) { $('counts').textContent = e.message; show('empty', true); return; }
+  if (e.status === 403) { $('err').textContent = ''; show('card', false); $('msg').textContent = 'Your login works, but your access is not switched on yet. Ask Yash to add you.'; return; }
+  if (!product) { $('msg').textContent = e.message; show('empty', true); return; }
   $('err').textContent = e.message;
 }
 async function decide(action, stamp) {
@@ -90,10 +90,10 @@ async function decide(action, stamp) {
 async function refreshCounts() {
   try {
     const rows = await api('/rest/v1/products?select=status,locked_by,locked_until,old_name&limit=10000');
-    const n = s => rows.filter(r => r.status === s).length, out = [];
-    for (const [k, v] of [['left', n('review')], ['approved', n('approved')], ['need a shop photo', n('needs_photo')], ['in Odoo', n('applied')]]) { const s = document.createElement('span'), b = document.createElement('b'); b.textContent = v; s.append(b, ' ' + k); out.push(s); }
-    for (const r of rows) if (r.locked_by && r.locked_by !== session.user && new Date(r.locked_until) > new Date()) { const s = document.createElement('span'); s.textContent = (members[r.locked_by] || 'Someone') + ' is on: ' + r.old_name.slice(0, 40); out.push(s); }
-    $('counts').replaceChildren(...out);
+    const n = s => rows.filter(r => r.status === s).length, out = [], who = [];
+    for (const [k, v] of [['left', n('review')], ['approved', n('approved')], ['need a shop photo', n('needs_photo')], ['in Odoo', n('applied')]]) { const s = document.createElement('div'), b = document.createElement('b'); b.textContent = v; s.append(b, ' ' + k); out.push(s); }
+    for (const r of rows) if (r.locked_by && r.locked_by !== session.user && new Date(r.locked_until) > new Date()) who.push((members[r.locked_by] || 'Someone') + ' is checking: ' + r.old_name.slice(0, 50));
+    $('counts').replaceChildren(...out); $('who').textContent = who.join(' · ');
   } catch { /* the main action reports problems */ }
 }
 async function done() {

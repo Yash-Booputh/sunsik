@@ -7,24 +7,25 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src https: data:; connect-src https://eslhfandovtvvugltujn.supabase.co; base-uri 'none'; form-action 'none'">
 <title>Sunsik product check</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23ffdd00'/%3E%3Cpath d='M8 17l6 6L25 9' fill='none' stroke='%23c8141b' stroke-width='5'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23f26b6e'/%3E%3Cpath d='M9 17l5 5 9-12' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link href="https://fonts.googleapis.com/css2?family=Caveat+Brush&family=Nunito:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
+<p class="strip">For the Sunsik team only</p>
 <header>
-  <h1>SUNSIK</h1>
+  <h1>SUNSIK<svg viewBox="0 0 26 34" aria-hidden="true"><path d="M3 10 11 2M6 18l16-5M5 26l12 4"/></svg></h1>
   <nav id="nav" hidden>
     <button id="tab-review" aria-current="page">Review</button>
     <button id="tab-done">Done</button>
-    <button id="logout" class="quiet">Log out</button>
+    <button id="logout">Log out</button>
   </nav>
 </header>
 <div id="offline" role="status" hidden>No internet. Your product is safe, so just wait and try again.</div>
 <main>
   <form id="login" class="page" hidden>
-    <h2>Log in</h2>
+    <h2>Hello again</h2>
     <label>Email <input id="email" type="email" autocomplete="username" required></label>
     <label>Password <input id="password" type="password" autocomplete="current-password" required></label>
     <button class="approve">Log in</button>
@@ -32,7 +33,10 @@
   </form>
 
   <section id="review" hidden>
-    <div id="counts" aria-live="polite"></div>
+    <div class="hero"><h2>Is this the <u>right one?</u></h2><p>Check the name and the photo, then approve.</p></div>
+    <div id="counts"></div>
+    <p id="who" aria-live="polite"></p>
+    <p id="msg" class="error" role="alert"></p>
     <article id="card" class="page" hidden>
       <div class="photo">
         <img id="photo" alt="Suggested photo of the product">
@@ -67,6 +71,6 @@
 
   <section id="done" hidden><div class="page"><h2>Done</h2><input id="find" type="search" placeholder="Find a product or barcode" aria-label="Find a product or barcode"><ul id="list"></ul></div></section>
 </main>
-<script src="app.js" type="module"></script>
+<script src="app.js?v=2" type="module"></script>
 </body>
 </html>
