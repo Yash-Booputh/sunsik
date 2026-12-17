@@ -1,4 +1,4 @@
-import { details, missing, label, barcodeKind } from './details.js?v=24';
+import { details, missing, label, barcodeKind } from './details.js?v=25';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -57,12 +57,12 @@ function facts() {
 // Crop window. The box is kept as parts of the picture (0 to 1), so it stays right on any screen size.
 let crop = null, texts = [], picked = null, lastEdit = null;
 const stopped = e => { $('err').textContent = e.message; };
-async function openCrop(file, again) {
-  if (!file || busy || !product) return; $('err').textContent = '';
-  let bmp; try { bmp = await createImageBitmap(file); } catch { return stopped(new Fail('This file is not a photo the page can open. Try a JPG or PNG, or paste a screenshot.')); }
+async function openCrop(file, again, forQ) {
+  if (!file || (forQ ? forQ.adding || quickBusy : busy || !product)) return; $(forQ ? 'q-err' : 'err').textContent = '';
+  let bmp; try { bmp = await createImageBitmap(file); } catch { const m = 'This file is not a photo the page can open. Try a JPG or PNG, or paste a screenshot.'; return forQ ? void ($('q-err').textContent = m) : stopped(new Fail(m)); }
   const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height)), cv = $('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
   const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(bmp, 0, 0, cv.width, cv.height); bmp.close();
-  crop = again ? { ...again.crop, id: product.id } : { id: product.id, x: 0, y: 0, r: 1, b: 1 }; crop.file = file; drawBox();
+  const cid = forQ ? 'q' + forQ.id : product.id; crop = again ? { ...again.crop, id: cid } : { id: cid, x: 0, y: 0, r: 1, b: 1 }; crop.file = file; crop.q = forQ || null; drawBox();
   texts = again ? again.texts.map(t => ({ ...t })) : []; picked = null; if (!$('crop').open) $('crop').showModal(); drawTexts(); $('crop-use').focus();
   document.fonts.load('700 40px "Plus Jakarta Sans"').then(drawTexts).catch(() => {});
 }
@@ -115,7 +115,9 @@ $('crop-use').onclick = async () => {
   const out = document.createElement('canvas'); out.width = Math.round(w * m); out.height = Math.round(t * m); const g = out.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(cv, x, y, w, t, 0, 0, out.width, out.height);
   g.textAlign = 'center'; g.textBaseline = 'middle'; for (const i of put) { g.font = '700 ' + i.px * m + 'px ' + FONT; g.fillStyle = i.color; g.fillText(i.text, (i.x * cv.width - x) * m, (i.y * cv.height - y) * m); }
   $('crop').close();
-  const blob = await new Promise(r => out.toBlob(r, 'image/png')); if (product?.id !== q.id) return;
+  const blob = await new Promise(r => out.toBlob(r, 'image/png'));
+  if (q.q) { const k = q.q; if (!k.card?.isConnected) return; await quickPhoto(k, blob); if (k.mine) k.edit = { url: k.mine, file: q.file, crop: { x: q.x, y: q.y, r: q.r, b: q.b }, texts: put }; return; }
+  if (product?.id !== q.id) return;
   const before = $('photo').dataset.url; await addPhoto(blob); if (product?.id === q.id && $('photo').dataset.url !== before) lastEdit = { id: q.id, url: $('photo').dataset.url, file: q.file, crop: { x: q.x, y: q.y, r: q.r, b: q.b }, texts: put };
 };
 $('recrop').onclick = async () => {
@@ -385,18 +387,26 @@ $('dup-done').ontoggle = () => { if ($('dup-done').open) dupList(); };
 let quick = [], quickBusy = false, quickKeep = 0, quickTarget = null;
 function quickButton() { const bad = quick.filter(q => q.bad).length, ok = quick.length - bad; $('q-ok').textContent = bad === 0 ? 'All right, approve ' + ok : ok === 0 ? 'Send ' + bad + ' to Review' : 'Approve ' + ok + ', send ' + bad + ' to Review'; $('q-ok').disabled = quickBusy || quick.some(q => q.adding); }
 function quickCard(q) {
-  const card = document.createElement('article'), pic = document.createElement('button'), im = document.createElement('img'), old = document.createElement('small'), name = document.createElement('textarea'), foot = document.createElement('div'), price = document.createElement('span'), wrong = document.createElement('button'), note = document.createElement('em'), gl = document.createElement('a');
+  const card = document.createElement('article'), pic = document.createElement('button'), im = document.createElement('img'), old = document.createElement('small'), name = document.createElement('textarea'), foot = document.createElement('div'), price = document.createElement('span'), wrong = document.createElement('button'), note = document.createElement('em'), gl = document.createElement('a'), ed = document.createElement('button');
   const mark = (on, why) => { q.bad = on; q.why = on ? why || '' : null; card.classList.toggle('bad', on); wrong.setAttribute('aria-pressed', on); wrong.textContent = on ? why || 'Goes to Review' : 'Not right'; quickButton(); };
   card.className = 'q-card'; pic.className = 'q-pic'; pic.type = wrong.type = 'button'; pic.setAttribute('aria-label', 'Bigger photo'); name.rows = 2; name.maxLength = 200; name.value = q.name; name.setAttribute('aria-label', 'Final name'); foot.className = 'q-foot'; wrong.className = 'q-bad';
   old.textContent = q.old; old.title = q.old; note.className = 'q-note'; note.textContent = note.title = q.note || ''; price.textContent = q.price == null ? '' : 'Rs ' + (+q.price).toFixed(0); name.oninput = () => { q.name = name.value; };
   gl.className = 'q-g'; gl.textContent = 'Google'; gl.target = '_blank'; gl.rel = 'noopener noreferrer'; gl.href = 'https://www.google.com/search?udm=2&q=' + encodeURIComponent(q.name || q.old); gl.title = 'Find a photo, copy it, then click the photo box here and press Ctrl+V';
+  ed.type = 'button'; ed.className = 'q-g q-ed'; ed.textContent = 'Edit'; ed.title = 'Crop the photo or add text';
+  ed.onclick = async () => {
+    if (q.adding || quickBusy || !q.image) return; if (q.edit && q.edit.url === q.image) return openCrop(q.edit.file, q.edit, q);
+    ed.disabled = true; ed.textContent = 'Opening...'; $('q-err').textContent = ''; let blob = null;
+    try { if (q.image.startsWith(URL_)) { const r = await fetch(q.image, { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Fail('The photo did not open. Try again.'); blob = await r.blob(); } else blob = await api('/functions/v1/photo', { method: 'POST', body: JSON.stringify({ url: q.image }), slow: true, blob: true }); }
+    catch (e) { $('q-err').textContent = e.message + ' You can also take a screenshot of it (Windows + Shift + S), click the name and press Ctrl+V.'; }
+    ed.disabled = false; ed.textContent = 'Edit'; if (blob && card.isConnected) openCrop(blob, null, q);
+  };
   q.card = card; q.mark = mark; q.pic = pic; q.im = im; im.alt = '';
-  q.show = () => { pic.replaceChildren(); pic.disabled = false; if (q.adding) { pic.textContent = 'Adding...'; return; } if (q.image) { im.src = q.image; pic.append(im); pic.title = 'Click for a bigger photo. To change it, click the name and press Ctrl+V'; } else { pic.textContent = quickTarget === q ? 'Now press Ctrl+V' : 'No photo yet: click, then Ctrl+V'; pic.title = ''; } card.classList.toggle('target', quickTarget === q); };
+  q.show = () => { pic.replaceChildren(); pic.disabled = false; if (q.adding) { pic.textContent = 'Adding...'; return; } ed.hidden = !q.image; if (q.image) { im.src = q.image; pic.append(im); pic.title = 'Click for a bigger photo. To change it, click the name and press Ctrl+V'; } else { pic.textContent = quickTarget === q ? 'Now press Ctrl+V' : 'No photo yet: click, then Ctrl+V'; pic.title = ''; } card.classList.toggle('target', quickTarget === q); };
   im.onerror = () => { if (card.isConnected && q.image) mark(true, 'Photo missing'); };
   pic.onclick = () => { if (q.adding) return; if (q.image) { $('zoom-img').src = q.image; $('zoom').showModal(); return; } const was = quickTarget; quickTarget = q; was?.show?.(); q.show(); };
   name.onfocus = () => { if (quickTarget !== q) { const was = quickTarget; quickTarget = q; was?.show?.(); q.show(); } };
   q.show();
-  wrong.onclick = () => mark(!q.bad); foot.append(price, gl, wrong); card.append(pic, old, note, name, foot); mark(false); return card;
+  wrong.onclick = () => mark(!q.bad); foot.append(price, gl, ed, wrong); card.append(pic, old, note, name, foot); mark(false); return card;
 }
 async function nextQuick() {
   if (quickBusy || !session) return; $('q-err').textContent = ''; show('q-empty', false);
@@ -515,7 +525,7 @@ async function quickPhoto(q, file) {
 }
 addEventListener('paste', e => {
   if (!$('quick').hidden && quick.length) { const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (!f) return; e.preventDefault();
-    const q = quick.find(x => x.card?.contains(document.activeElement)) || quickTarget; if (!q) { $('q-err').textContent = 'First click the photo box of the product, then press Ctrl+V.'; return; } quickPhoto(q, f); return; }
+    const q = quick.find(x => x.card?.contains(document.activeElement)) || quickTarget; if (!q) { $('q-err').textContent = 'First click the photo box of the product, then press Ctrl+V.'; return; } openCrop(f, null, q); return; }
  const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (f && !$('review').hidden) { e.preventDefault(); openCrop(f); } });
 for (const t of ['dragover', 'drop']) addEventListener(t, e => { e.preventDefault(); if (t === 'drop' && !$('review').hidden) openCrop([...e.dataTransfer.files].find(f => f.type.startsWith('image/'))); });
 $('find').oninput = () => { clearTimeout(done.t); done.t = setTimeout(done, 300); };
