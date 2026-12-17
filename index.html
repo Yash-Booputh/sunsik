@@ -10,18 +10,20 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23f26b6e'/%3E%3Cpath d='M9 17l5 5 9-12' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=11">
 </head>
 <body>
 <header>
   <h1>Sunsik</h1>
   <nav id="nav" hidden>
     <button id="tab-review" aria-current="page">Review <span id="left"></span></button>
+    <button id="tab-dups">Duplicates <span id="ndups"></span></button>
     <button id="tab-done">Sorted <span id="sorted"></span></button>
     <button id="tab-skipped">Skipped <span id="nskipped"></span></button>
     <button id="logout">Log out</button>
   </nav>
 </header>
+<button id="tab-progress" class="total" hidden><span id="total-text"></span><span class="track" aria-hidden="true"><i id="total-bar"></i></span><span class="more">See all</span></button>
 <div id="offline" role="status" hidden>No internet. Your product is safe, so just wait and try again.</div>
 <main>
   <form id="login" hidden>
@@ -72,6 +74,24 @@
       <select id="only" aria-label="Show"><option value="">Everything</option><option value="auto">Added automatically</option><option value="us">Approved by us</option><option value="needs_photo">Needs a photo</option></select></div>
     <ul id="list" class="list"></ul><button id="more" hidden>Show more</button>
   </section>
+  <section id="progress" hidden>
+    <h2 id="p-title">Progress</h2><p id="p-sub" class="soft"></p>
+    <h3>Still to do</h3><dl id="p-left" class="count"></dl>
+    <h3>Already done</h3><dl id="p-done" class="count"></dl>
+    <h3>Other problems to fix</h3><p class="soft">These are on products already counted above, so they do not add to the total.</p><dl id="p-issues" class="count"></dl>
+    <p class="soft p-foot">Based on the Odoo backup of 17 December 2026.</p>
+  </section>
+  <section id="dups" hidden>
+    <div id="dup" hidden>
+      <h2>Are these the same product?</h2><p id="dup-code" class="soft"></p><p id="dup-passed" class="notice" hidden></p><p id="dup-warn" class="notice" hidden></p>
+      <div id="copies" role="group" aria-label="Choose the copy to keep"></div>
+      <div class="pricebox"><label for="dup-price">Price to keep (Rs)</label><input id="dup-price" inputmode="decimal" autocomplete="off"><p id="dup-note" class="soft"></p></div>
+      <div class="actions"><button id="dup-keep" class="primary">Same product, keep the selected one</button><button id="dup-diff">They are different</button><button id="dup-skip">Skip</button></div>
+      <p id="dup-err" class="error" role="alert"></p>
+    </div>
+    <div id="dup-empty" class="nothing" hidden><h2>No duplicates left for you</h2><p id="dup-wait" class="soft"></p><div class="bar center"><button id="dup-again">Check again</button><button id="dup-back" hidden>Do the skipped ones</button></div></div>
+    <details id="dup-done"><summary>Already decided</summary><ul id="dup-list" class="list"></ul></details>
+  </section>
   <section id="skipped" hidden><h2>Skipped by both of you</h2><p id="skipped-text"></p><ul id="skipped-list" class="list"></ul></section>
 </main>
 <dialog id="crop" aria-labelledby="crop-title">
@@ -85,6 +105,6 @@
   <div class="bar"><button id="d-change" class="primary">Change</button><button id="d-close">Close</button></div>
 </dialog>
 <div id="toast" role="status" hidden><span id="toast-text"></span><button id="undo">Undo</button></div>
-<script src="app.js?v=10" type="module"></script>
+<script src="app.js?v=11" type="module"></script>
 </body>
 </html>
