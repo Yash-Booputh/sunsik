@@ -1,4 +1,4 @@
-import { details, missing, label, barcodeKind } from './details.js?v=22';
+import { details, missing, label, barcodeKind } from './details.js?v=23';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
