@@ -1,4 +1,4 @@
-import { details, missing, label, barcodeKind } from './details.js?v=34';
+import { details, missing, label, barcodeKind } from './details.js?v=35';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -500,12 +500,12 @@ async function archiveList(more) {
   } catch (e) { if (mine === aAsked) $('a-list').replaceChildren(el('li', e.message, 'error')); }
 }
 $('a-more').onclick = () => archiveList(true); $('a-find').oninput = () => { clearTimeout(archiveList.t); archiveList.t = setTimeout(archiveList, 350); }; $('tab-stock').onclick = () => tab('stock'); $('tab-archive').onclick = () => tab('archive');
-function tab(which) { if (which !== 'dups') fromReview = false; if (which !== 'quick' && quick.length) { quick = []; show('q-page', false); rpc('leave_quick').catch(() => {}); } for (const t of ['review', 'quick', 'dups', 'done', 'skipped', 'progress', 'stock', 'archive']) { show(t, t === which); t === which ? $('tab-' + t).setAttribute('aria-current', 'page') : $('tab-' + t).removeAttribute('aria-current'); } $('tab-' + which).scrollIntoView({ block: 'nearest', inline: 'center' }); if (which === 'quick') { nextQuick(); refreshCounts(); } else if (which === 'dups') { nextDup(); refreshCounts(); } else if (which === 'done') done(); else if (which === 'skipped') { skipped(); refreshCounts(); } else if (which === 'progress') refreshCounts(); else if (which === 'stock') stockList(); else if (which === 'archive') archiveList(); else if (!product) next(); else refreshCounts(); }
+function tab(which) { sessionStorage.setItem('sunsik-at', which); if (which !== 'dups') fromReview = false; if (which !== 'quick' && quick.length) { quick = []; show('q-page', false); rpc('leave_quick').catch(() => {}); } for (const t of ['review', 'quick', 'dups', 'done', 'skipped', 'progress', 'stock', 'archive']) { show(t, t === which); t === which ? $('tab-' + t).setAttribute('aria-current', 'page') : $('tab-' + t).removeAttribute('aria-current'); } $('tab-' + which).scrollIntoView({ block: 'nearest', inline: 'center' }); if (which === 'quick') { nextQuick(); refreshCounts(); } else if (which === 'dups') { nextDup(); refreshCounts(); } else if (which === 'done') done(); else if (which === 'skipped') { skipped(); refreshCounts(); } else if (which === 'progress') refreshCounts(); else if (which === 'stock') stockList(); else if (which === 'archive') archiveList(); else if (!product) next(); else refreshCounts(); }
 async function start() {
   show('login', !session); show('nav', !!session); show('review', false); show('done', false); show('skipped', false); show('dups', false); show('quick', false); show('stock', false); show('archive', false); quick = []; show('progress', false); show('tab-progress', false); product = dup = null;
   if (!session) return $('email').focus();
   try { members = Object.fromEntries((await api('/rest/v1/members?select=user_id,name')).map(m => [m.user_id, m.name])); } catch { /* names are optional */ }
-  if (session) { const back = sessionStorage.getItem('sunsik-tab'); sessionStorage.removeItem('sunsik-tab'); tab(back === 'quick' ? 'quick' : 'review'); }
+  if (session) { const back = sessionStorage.getItem('sunsik-tab') || sessionStorage.getItem('sunsik-at'); sessionStorage.removeItem('sunsik-tab'); tab(['review', 'quick', 'dups', 'done', 'skipped', 'progress', 'stock', 'archive'].includes(back) ? back : 'review'); }
 }
 let lastActive = Date.now();
 function active() { lastActive = Date.now(); if (quick.length && !quickBusy && session && Date.now() - quickKeep > 120000) { quickKeep = Date.now(); rpc('claim_quick').catch(() => { quickKeep = 0; }); } if (product && !busy && session && Date.now() - lastKeep > 60000) { lastKeep = Date.now(); rpc('keep_lock', { p_id: product.id }).catch(() => { lastKeep = 0; }); } }
