@@ -1,4 +1,4 @@
-import { details, missing, label, barcodeKind } from './details.js?v=29';
+import { details, missing, label, barcodeKind } from './details.js?v=30';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -406,6 +406,7 @@ function quickCard(q) {
   im.onerror = () => { if (card.isConnected && q.image) mark(true, 'Photo missing'); };
   pic.onclick = () => { if (q.adding) return; if (q.image) { $('zoom-img').src = q.image; $('zoom').showModal(); return; } const was = quickTarget; quickTarget = q; was?.show?.(); q.show(); };
   name.onfocus = () => { if (quickTarget !== q) { const was = quickTarget; quickTarget = q; was?.show?.(); q.show(); } };
+  const aim = () => { if (quickTarget !== q) { const was = quickTarget; quickTarget = q; was?.show?.(); q.show(); } }; gl.addEventListener('click', aim); fb.addEventListener('click', aim);   // the card you searched for stays marked, so Ctrl+V on return goes to it
   q.show();
   wrong.onclick = () => mark(!q.bad); foot.append(price, gl, fb, ed, wrong); card.append(pic, old, note, name, foot); mark(false); return card;
 }
@@ -527,6 +528,8 @@ async function quickPhoto(q, file) {
   } catch (e) { $('q-err').textContent = (e.status === 403 || /row-level|policy/i.test(e.message)) ? 'This product was released to someone else. Press Check again for new ones.' : e.message; }
   q.adding = false; if (q.card.isConnected) q.show(); quickButton();
 }
+function quickBack() { const q = quickTarget; if (document.hidden || $('quick').hidden || !q?.card?.isConnected) return; q.card.scrollIntoView({ block: 'center', behavior: 'smooth' }); q.card.classList.remove('flash'); void q.card.offsetWidth; q.card.classList.add('flash'); }
+addEventListener('focus', quickBack); document.addEventListener('visibilitychange', quickBack);   // back from Google or Facebook: show the card that was searched
 addEventListener('paste', e => {
   if (!$('quick').hidden && quick.length) { const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (!f) return; e.preventDefault();
     const q = quick.find(x => x.card?.contains(document.activeElement)) || quickTarget; if (!q) { $('q-err').textContent = 'First click the photo box of the product, then press Ctrl+V.'; return; } openCrop(f, null, q); return; }
