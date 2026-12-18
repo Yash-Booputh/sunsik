@@ -6,33 +6,47 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src https: data: blob:; connect-src 'self' https://eslhfandovtvvugltujn.supabase.co; base-uri 'none'; form-action 'none'">
-<title>Sunsik product check</title>
+<title>Sunsik</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23f26b6e'/%3E%3Cpath d='M9 17l5 5 9-12' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=35">
+<link rel="stylesheet" href="style.css?v=36">
 </head>
 <body>
 <header>
-  <h1>Sunsik</h1>
-  <nav id="nav" hidden>
-    <button id="tab-review" aria-current="page">Review <span id="left"></span></button>
-    <button id="tab-quick">Quick check <span id="nquick"></span></button>
-    <button id="tab-dups">Duplicates <span id="ndups"></span></button>
-    <button id="tab-done">Sorted <span id="sorted"></span></button>
-    <button id="tab-skipped">Skipped <span id="nskipped"></span></button>
-    <button id="tab-stock">Stock</button>
-    <button id="tab-archive">Archive</button>
-    <button id="logout">Log out</button>
+  <button id="brand" class="brand" type="button" aria-label="Sunsik, go to Home">Sunsik</button>
+  <div id="search" class="search" role="search" hidden>
+    <input id="q" type="search" placeholder="Search every product, barcode or number" aria-label="Search every product" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="q-results" aria-autocomplete="list">
+    <kbd aria-hidden="true">/</kbd>
+    <div id="q-results" class="q-results" role="listbox" aria-label="Search results" hidden></div>
+  </div>
+  <nav id="nav" aria-label="Main" hidden>
+    <button id="tab-home" type="button">Home</button>
+    <button id="tab-browse" type="button">Products</button>
+    <div class="menu">
+      <button id="work-btn" type="button" aria-expanded="false" aria-controls="work-menu">To do <span id="nwork" class="badge" hidden></span></button>
+      <div id="work-menu" class="menu-list" hidden>
+        <button id="tab-quick" type="button"><span>Quick check<small>24 on a page, look and approve</small></span><b id="nquick"></b></button>
+        <button id="tab-review" type="button"><span>Review<small>One product at a time</small></span><b id="left"></b></button>
+        <button id="tab-dups" type="button"><span>Duplicates<small>Two products, one barcode</small></span><b id="ndups"></b></button>
+        <button id="tab-skipped" type="button"><span>Skipped<small>Skipped by both of you</small></span><b id="nskipped"></b></button>
+      </div>
+    </div>
+    <button id="tab-stock" type="button">Stock</button>
+    <button id="tab-archive" type="button">Archive</button>
+    <div class="menu">
+      <button id="me-btn" class="me" type="button" aria-expanded="false" aria-controls="me-menu" aria-label="Account"></button>
+      <div id="me-menu" class="menu-list right" hidden><p id="me-name"></p><button id="logout" type="button">Log out</button></div>
+    </div>
   </nav>
 </header>
-<button id="tab-progress" class="total" hidden><span id="total-text"></span><span class="track" aria-hidden="true"><i id="total-bar"></i></span><span class="more">See all</span></button>
 <div id="offline" role="status" hidden>No internet. Your product is safe, so just wait and try again.</div>
 <main>
   <form id="login" hidden>
-    <h2>Log in</h2>
+    <h2>Log in</h2><p class="soft">Sunsik product check, for Yash and Tisha.</p>
     <label>Email <input id="email" type="email" autocomplete="username" required></label>
-    <label>Password <input id="password" type="password" autocomplete="current-password" required></label>
+    <div><label for="password">Password</label>
+    <div class="pw"><input id="password" type="password" autocomplete="current-password" required><button id="pw-eye" type="button" aria-pressed="false" aria-controls="password">Show</button></div></div>
     <button class="primary">Log in</button>
     <p id="login-error" class="error" role="alert"></p>
   </form>
@@ -73,18 +87,36 @@
     <div id="empty" hidden><h2>This batch is finished</h2><p id="coming"></p><p id="waiting"></p><div class="bar center"><button id="to-dups" class="primary" hidden>Do duplicates</button><button id="again">Check again</button><button id="takeback" hidden>Do them myself</button></div></div>
   </section>
 
-  <section id="done" hidden>
-    <h2>Already sorted</h2><p id="counts"></p><p id="who"></p>
-    <div class="filters"><input id="find" type="search" placeholder="Find a product or barcode" aria-label="Find a product or barcode">
-      <select id="only" aria-label="Show"><option value="">Everything</option><option value="auto">Added automatically</option><option value="us">Approved by us</option><option value="needs_photo">Needs a photo</option></select></div>
-    <ul id="list" class="list"></ul><button id="more" hidden>Show more</button>
+  <section id="home" hidden>
+    <div class="h-head"><div><h2 id="h-hello">Home</h2><p id="h-sub" class="soft"></p></div><p id="h-data" class="soft small"></p></div>
+    <div class="h-cards">
+      <article class="h-card"><h3>Names checked</h3><p class="h-num" id="h-names"></p><div class="track"><i id="h-names-bar"></i></div><p class="soft small" id="h-names-sub"></p></article>
+      <article class="h-card"><h3>Have a photo</h3><p class="h-num" id="h-photos"></p><div class="track"><i id="h-photos-bar"></i></div><p class="soft small" id="h-photos-sub"></p></article>
+      <article class="h-card"><h3>Still to do</h3><ul id="h-todo" class="h-todo"></ul></article>
+    </div>
+    <h3 class="h-title">Where every Odoo product stands</h3>
+    <p class="soft small" id="h-all-sub"></p>
+    <div id="h-stack" class="stack" aria-hidden="true"></div>
+    <div id="h-kinds" class="h-kinds"></div>
+    <div class="h-cols">
+      <div><h3 class="h-title">Today</h3><ul id="h-today" class="h-list"></ul>
+        <h3 class="h-title">Latest changes</h3><ul id="h-recent" class="h-list"></ul></div>
+      <div><h3 class="h-title">Best sellers in the last month</h3><ul id="h-top" class="h-grid"></ul>
+        <h3 class="h-title">Newest in Odoo</h3><ul id="h-new" class="h-grid"></ul>
+        <h3 class="h-title">Stock problems</h3><ul id="h-stock" class="h-list"></ul></div>
+    </div>
   </section>
-  <section id="progress" hidden>
-    <h2 id="p-title">Progress</h2><p id="p-sub" class="soft"></p>
-    <h3>Still to do</h3><dl id="p-left" class="count"></dl>
-    <h3>Already done</h3><dl id="p-done" class="count"></dl>
-    <h3>Other problems to fix</h3><p class="soft">These are on products already counted above, so they do not add to the total.</p><dl id="p-issues" class="count"></dl>
-    <p class="soft p-foot">Based on the Odoo backup of 17 December 2026.</p>
+  <section id="browse" hidden>
+    <div class="b-head"><h2>All products</h2><p id="b-count" class="soft"></p></div>
+    <div class="b-filters">
+      <input id="b-q" type="search" placeholder="Filter by name, barcode or number" aria-label="Filter products" autocomplete="off">
+      <select id="b-shop" aria-label="Shop"><option value="">Every shop</option></select>
+      <select id="b-sort" aria-label="Sort by"><option value="sold">Best sellers first</option><option value="last">Last sold first</option><option value="new">Newest added first</option><option value="name">Name, A to Z</option><option value="price_hi">Price, high to low</option><option value="price_lo">Price, low to high</option><option value="stock">Most stock first</option></select>
+    </div>
+    <div id="b-kinds" class="chips-row" role="group" aria-label="Show"></div>
+    <p id="b-help" class="soft small"></p>
+    <div class="b-wrap"><table class="b-table"><thead><tr><th>Product</th><th class="num">Price</th><th class="num">Stock</th><th class="num">Sold in 12 months</th><th>Last sold</th><th>Added</th></tr></thead><tbody id="b-rows"></tbody></table></div>
+    <button id="b-more" hidden>Show more</button>
   </section>
   <section id="quick" hidden>
     <div id="q-page" hidden>
@@ -135,10 +167,23 @@
   </div>
 </dialog>
 <dialog id="zoom" aria-label="Bigger photo"><img id="zoom-img" alt=""><div class="bar"><button id="zoom-close" class="primary">Close</button></div></dialog>
-<dialog id="detail" aria-labelledby="d-name">
-  <div class="d-photo"><img id="d-img" alt=""><p id="d-none">No photo yet</p></div>
-  <h2 id="d-name"></h2><dl id="d-list"></dl>
-  <div class="bar"><button id="d-change" class="primary">Change</button><button id="d-close">Close</button></div>
+<dialog id="item" aria-labelledby="i-name">
+  <button id="i-x" class="x" type="button" aria-label="Close">&times;</button>
+  <div class="i-top">
+    <div class="i-photo"><img id="i-img" alt=""><p id="i-none">No photo yet</p></div>
+    <div class="i-main">
+      <p id="i-kind" class="kind"></p>
+      <h2 id="i-name"></h2><p id="i-old" class="soft"></p>
+      <p class="i-price"><b id="i-price"></b><span id="i-code" class="soft"></span></p>
+      <dl id="i-facts" class="i-facts"></dl>
+      <div class="bar"><button id="i-do" class="primary" type="button"></button><button id="i-count" type="button">Count stock</button></div>
+    </div>
+  </div>
+  <div class="i-cols">
+    <div><h3>Stock in each shop</h3><table class="i-table" id="i-stock"></table></div>
+    <div><h3>Sales in each shop</h3><table class="i-table" id="i-sales"></table></div>
+  </div>
+  <h3>What we did</h3><ul id="i-hist" class="i-hist"></ul>
 </dialog>
 <dialog id="count" aria-labelledby="c-name">
   <h2 id="c-name"></h2><p id="c-sub"></p>
@@ -148,6 +193,6 @@
   <div class="bar"><button class="primary">Save count</button><button type="button" id="c-close">Close</button></div></form>
 </dialog>
 <div id="toast" role="status" hidden><span id="toast-text"></span><button id="undo">Undo</button></div>
-<script src="app.js?v=35" type="module"></script>
+<script src="app.js?v=36" type="module"></script>
 </body>
 </html>

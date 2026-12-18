@@ -1,4 +1,4 @@
-import { details, missing, label, barcodeKind } from './details.js?v=35';
+import { details, missing, label, barcodeKind } from './details.js?v=36';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -249,7 +249,7 @@ async function decide(action, said) {
 }
 async function openAgain(id) {
   if (busy) return;
-  try { await rpc('open_product', { p_id: id }); product = null; tab('review'); } catch (e) { toast(e.message); if (!$('done').hidden) done(); if (!$('skipped').hidden) skipped(); }
+  try { await rpc('open_product', { p_id: id }); product = null; tab('review'); } catch (e) { toast(e.message); if (!$('skipped').hidden) skipped(); }
 }
 function toast(text, undoId) {
   clearTimeout(toast.t); $('toast-text').textContent = text; $('undo').hidden = !undoId; show('toast', true); toast.t = setTimeout(() => show('toast', false), 6000);
@@ -257,29 +257,18 @@ function toast(text, undoId) {
 }
 const num = n => Number(n).toLocaleString('en-GB');
 async function progress() {
-  const p = await rpc('progress'), left = p.total - p.done, fill = (id, rows) => $(id).replaceChildren(...rows.flatMap(([name, what, n]) => { const t = document.createElement('dt'), s = document.createElement('small'), d = document.createElement('dd'); t.textContent = name; s.textContent = what; t.append(s); d.textContent = num(n); return [t, d]; }));
-  $('total-text').textContent = num(p.done) + ' of ' + num(p.total) + ' done, ' + num(left) + ' left'; $('total-bar').style.width = Math.max(1, p.done / p.total * 100) + '%'; show('tab-progress', true);
-  $('p-title').textContent = num(left) + ' products left'; $('p-sub').textContent = num(p.done) + ' of ' + num(p.total) + ' are done (' + (p.done / p.total * 100).toFixed(1) + '%).';
-  $('left').textContent = num(p.review - (p.quick || 0)); $('nquick').textContent = num(p.quick || 0); $('nskipped').textContent = num(p.skipped); $('sorted').textContent = num(p.sorted);
-  $('counts').textContent = num(p.auto) + ' added automatically, ' + num(p.sorted - p.auto - p.needs_photo) + ' approved by us, ' + num(p.needs_photo) + ' need a photo, ' + num(p.in_odoo) + ' in Odoo';
-  fill('p-left', [['Quick check', 'Already matched, 24 on one page', p.quick || 0], ['Review', 'Names and photos, one by one', p.review - (p.quick || 0)], ['Duplicates', 'Extra copies, choose which one to keep', p.duplicates], ['Skipped by both', 'Waiting on the Skipped screen', p.skipped], ['Needs a photo', 'Find them in Sorted', p.needs_photo], ['Not in Review yet', 'Waiting for a duplicate decision, or till services like printing', p.later], ['Unused, no stock', 'No sale in 12 months. Archive after you agree to the list', p.unused_no_stock], ['Unused, stock shown', 'No sale in 12 months. The shop must look on the shelf', p.unused_with_stock], ['Rs 1, never sold', 'Suggested in the Archive tab', p.rs1 || 0]]);
-  fill('p-done', [['Name and photo sorted', 'Approved here', p.named], ['Extra copies sorted', 'Will be archived', p.merged], ['Changed in Odoo', 'Nothing changes there until you agree', p.in_odoo]]);
-  fill('p-issues', [['Same name, different barcode', 'Groups that may be duplicates', p.same_name], ['No barcode', 'Products', p.no_barcode], ['Price of Rs 1 or less', 'Products. Some are normal, like vouchers', p.low_price]]);
+  const p = await rpc('progress'), work = (p.quick || 0) + (p.review - (p.quick || 0)) + (p.duplicates || 0) + (p.skipped || 0);
+  $('left').textContent = num(p.review - (p.quick || 0)); $('nquick').textContent = num(p.quick || 0); $('nskipped').textContent = num(p.skipped); $('ndups').textContent = num(p.duplicates || 0);
+  $('nwork').textContent = num(work); show('nwork', work > 0);
 }
 async function refreshCounts() {
-  if (session) progress().catch(e => { if (!$('progress').hidden) $('p-sub').textContent = e.message; });
-  try {
-    const rows = await api('/rest/v1/products?select=locked_by,old_name&locked_until=gt.' + new Date().toISOString() + '&locked_by=neq.' + session.user + '&limit=20');
-    $('who').textContent = rows.map(r => (members[r.locked_by] || 'Someone') + ' is checking: ' + r.old_name.slice(0, 50)).join(' · ');
-    $('ndups').textContent = (await api('/rest/v1/dup_groups?select=id&status=eq.open&limit=10000')).length;
-  } catch { /* the main action reports problems */ }
+  if (session) progress().catch(() => { /* only the numbers in the menu */ });
 }
 const HOW = p => p.dup_of ? 'Extra copy, will be archived' : p.status === 'review' ? 'Skipped by both' : p.auto ? 'Added automatically' : p.status === 'needs_photo' ? 'Needs a photo' : 'Approved by ' + (members[p.decided_by] || 'someone');
-let shown = 60;
 function row(p) {
   const li = document.createElement('li'), b = document.createElement('button'), t = document.createElement('span'), s = document.createElement('strong'), m = document.createElement('small'); let i;
   if (p.image_url) { i = document.createElement('img'); i.src = p.image_url; i.alt = ''; i.loading = 'lazy'; } else { i = document.createElement('span'); i.className = 'noimg'; }
-  s.textContent = p.new_name || p.old_name; m.textContent = HOW(p) + (p.status === 'applied' ? ' · In Odoo' : ''); t.append(s, m); b.append(i, t); b.onclick = () => detail(p); li.append(b); return li;
+  s.textContent = p.new_name || p.old_name; m.textContent = HOW(p) + (p.status === 'applied' ? ' · In Odoo' : ''); t.append(s, m); b.append(i, t); b.onclick = () => openItem(p.id); li.append(b); return li;
 }
 async function skipped() {
   try {
@@ -288,26 +277,6 @@ async function skipped() {
     $('skipped-text').textContent = rows.length ? 'Open one when you know what it is.' : 'Nothing here. A product comes here when you both skip it.';
     $('skipped-list').replaceChildren(...rows.map(p => { const s = found.find(s => s.product_id === p.id); return row({ ...p, new_name: p.new_name || s?.name, image_url: p.image_url || s?.image_url, source_url: p.source_url || s?.source_url }); }));
   } catch (e) { $('skipped-text').textContent = e.message; }
-}
-async function done() {
-  const q = $('find').value.trim().toLowerCase(), f = $('only').value;
-  try {
-    const rows = (await all('/rest/v1/products?select=*&status=neq.review&order=decided_at.desc,rank,id')).filter(p => (!f || (f === 'auto' ? p.auto : f === 'us' ? !p.auto && p.status !== 'needs_photo' : p.status === f)) && (!q || [p.new_name, p.old_name, p.barcode].join(' ').toLowerCase().includes(q)));
-    $('list').replaceChildren(...rows.slice(0, shown).map(row));
-    show('more', rows.length > shown);
-    if (!rows.length) { const li = document.createElement('li'); li.textContent = q || f ? 'Nothing matches that.' : 'Nothing here yet.'; $('list').append(li); }
-  } catch (e) { $('list').textContent = e.message; }
-}
-async function detail(p) {
-  $('d-img').hidden = !p.image_url; $('d-none').hidden = !!p.image_url; p.image_url ? $('d-img').src = p.image_url : $('d-img').removeAttribute('src');
-  $('d-name').textContent = p.new_name || p.old_name; $('d-change').textContent = p.status === 'review' ? 'Do it now' : p.status === 'needs_photo' ? 'Add photo' : 'Change'; $('d-change').hidden = p.status === 'applied';
-  let found = null; try { found = await api('/rest/v1/suggestions?select=image_url&product_id=eq.' + p.id); } catch { /* shown without it */ }
-  const online = found?.some(s => s.image_url), ours = p.image_url?.startsWith(URL_), site = p.source_url || p.image_url, host = !ours && site ? new URL(site).hostname.replace('www.', '') : '';
-  const photo = ours ? 'Added by us.' + (found ? online ? ' It replaced the one found online.' : ' None was found online.' : '') : p.image_url ? 'Found online: ' + host : 'Still needed.' + (found && !online ? ' None was found online.' : '');
-  const rows = [['Original name', p.old_name], ['Photo', photo], ['Sorted', HOW(p) + (p.auto ? ' (the barcode matched)' : '') + (p.status === 'needs_photo' && members[p.decided_by] ? ', sent by ' + members[p.decided_by] : '')], ['Date', p.decided_at ? new Date(p.decided_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : ''],
-    ['Barcode', p.barcode ? p.barcode + (barcodeKind(p.barcode) === 'inhouse' ? ' (in-house code)' : '') : 'None'], ['Price', p.price == null ? 'Not set' : 'Rs ' + Number(p.price).toFixed(2)], ['Category', p.category], ['Note', p.note], ['Odoo', p.status === 'applied' ? 'Updated' : 'Not updated yet']];
-  $('d-list').replaceChildren(...rows.filter(r => r[1]).flatMap(([k, v]) => { const x = document.createElement('dt'), y = document.createElement('dd'); x.textContent = k; y.textContent = v; return [x, y]; }));
-  $('d-change').onclick = () => { $('detail').close(); openAgain(p.id); }; if (!$('detail').open) $('detail').showModal();
 }
 // Duplicates: two products in Odoo share one barcode. A person decides, because sometimes only the barcode is wrong.
 let dup = null, dupBusy = false, fromReview = false;
@@ -430,7 +399,7 @@ $('q-ok').onclick = async () => {
     quickBusy = false; if (newer) { sessionStorage.setItem('sunsik-tab', 'quick'); sessionStorage.setItem('sunsik-v', newer); location.reload(); return; } await nextQuick(); refreshCounts();
   } catch (e) { quickBusy = false; quickButton(); $('q-err').textContent = e.status === 0 ? e.message + ' Press the button again, nothing is saved twice.' : e.message; }
 };
-$('q-again').onclick = nextQuick; $('q-review').onclick = () => tab('review'); $('tab-quick').onclick = () => tab('quick'); $('zoom-close').onclick = () => $('zoom').close();
+$('q-again').onclick = nextQuick; $('q-review').onclick = () => tab('review'); $('zoom-close').onclick = () => $('zoom').close();
 // Stock: every product is in one group, so the groups add up. Counts typed here wait until Odoo may be changed.
 const SHOPS = { SIGTR: 'Indira Gandhi Rd', SQTRI: 'Anand Square', '9Mile': '9th Mille', '8Mile': '8th Mille', SSSWH: 'Warehouse' };
 const STOCK = [['minus', 'Below zero', 'Sold more than was ever entered, so deliveries were probably not entered. Count these, best sellers first.'],
@@ -481,7 +450,7 @@ $('c-form').onsubmit = async e => {
   try {
     await rpc('save_count', { p_id: p.id, p_counts: Object.fromEntries(changed.map(i => [i.dataset.shop, i.value.trim() === '' ? null : +i.value.trim()])) });
     const at = new Date().toISOString(), now = { ...p.counted }; for (const i of changed) if (i.value.trim() === '') delete now[i.dataset.shop]; else now[i.dataset.shop] = { n: +i.value.trim(), by: session.user, at };
-    const n = sRows.indexOf(p), next = { ...p, counted: Object.keys(now).length ? now : null }; if (n >= 0) { sRows[n] = next; $('s-list').children[n]?.replaceWith(stockRow(next)); } $('count').close(); toast('Count saved');   // the list stays where it is while counting
+    const n = sRows.indexOf(p), next = { ...p, counted: Object.keys(now).length ? now : null }; if (n >= 0) { sRows[n] = next; $('s-list').children[n]?.replaceWith(stockRow(next)); } $('count').close(); toast('Count saved'); if ($('item').open) openItem(p.id);   // the list stays where it is while counting
   } catch (x) { $('c-err').textContent = x.message; } finally { b.disabled = false; }
 };
 $('c-close').onclick = () => $('count').close(); $('s-shop').onchange = () => stockList(); $('s-more').onclick = () => stockList(true); $('s-find').oninput = () => { clearTimeout(stockList.t); stockList.t = setTimeout(stockList, 350); };
@@ -499,26 +468,35 @@ async function archiveList(more) {
     aRows = more ? [...aRows, ...r.rows] : r.rows; const rows = r.rows.map(archiveRow); more ? $('a-list').append(...rows) : $('a-list').replaceChildren(...(rows.length ? rows : [el('li', 'Nothing here.', 'soft')])); show('a-more', aRows.length < (r.counts[aGroup] || 0));
   } catch (e) { if (mine === aAsked) $('a-list').replaceChildren(el('li', e.message, 'error')); }
 }
-$('a-more').onclick = () => archiveList(true); $('a-find').oninput = () => { clearTimeout(archiveList.t); archiveList.t = setTimeout(archiveList, 350); }; $('tab-stock').onclick = () => tab('stock'); $('tab-archive').onclick = () => tab('archive');
-function tab(which) { sessionStorage.setItem('sunsik-at', which); if (which !== 'dups') fromReview = false; if (which !== 'quick' && quick.length) { quick = []; show('q-page', false); rpc('leave_quick').catch(() => {}); } for (const t of ['review', 'quick', 'dups', 'done', 'skipped', 'progress', 'stock', 'archive']) { show(t, t === which); t === which ? $('tab-' + t).setAttribute('aria-current', 'page') : $('tab-' + t).removeAttribute('aria-current'); } $('tab-' + which).scrollIntoView({ block: 'nearest', inline: 'center' }); if (which === 'quick') { nextQuick(); refreshCounts(); } else if (which === 'dups') { nextDup(); refreshCounts(); } else if (which === 'done') done(); else if (which === 'skipped') { skipped(); refreshCounts(); } else if (which === 'progress') refreshCounts(); else if (which === 'stock') stockList(); else if (which === 'archive') archiveList(); else if (!product) next(); else refreshCounts(); }
+$('a-more').onclick = () => archiveList(true); $('a-find').oninput = () => { clearTimeout(archiveList.t); archiveList.t = setTimeout(archiveList, 350); }; 
+const TABS = ['home', 'browse', 'review', 'quick', 'dups', 'skipped', 'stock', 'archive'], WORK = ['review', 'quick', 'dups', 'skipped'];
+function tab(which) {
+  if (!TABS.includes(which)) which = 'home'; sessionStorage.setItem('sunsik-at', which); if (which !== 'dups') fromReview = false; closeMenus();
+  if (which !== 'quick' && quick.length) { quick = []; show('q-page', false); rpc('leave_quick').catch(() => {}); }
+  for (const t of TABS) { show(t, t === which); t === which ? $('tab-' + t).setAttribute('aria-current', 'page') : $('tab-' + t).removeAttribute('aria-current'); }
+  WORK.includes(which) ? $('work-btn').setAttribute('aria-current', 'page') : $('work-btn').removeAttribute('aria-current');
+  scrollTo(0, 0); refreshCounts();
+  if (which === 'home') home(); else if (which === 'browse') browse(); else if (which === 'quick') nextQuick(); else if (which === 'dups') nextDup(); else if (which === 'skipped') skipped(); else if (which === 'stock') stockList(); else if (which === 'archive') archiveList(); else if (!product) next();
+}
 async function start() {
-  show('login', !session); show('nav', !!session); show('review', false); show('done', false); show('skipped', false); show('dups', false); show('quick', false); show('stock', false); show('archive', false); quick = []; show('progress', false); show('tab-progress', false); product = dup = null;
+  show('login', !session); show('nav', !!session); show('search', !!session); for (const t of TABS) show(t, false); quick = []; product = dup = null;
   if (!session) return $('email').focus();
   try { members = Object.fromEntries((await api('/rest/v1/members?select=user_id,name')).map(m => [m.user_id, m.name])); } catch { /* names are optional */ }
-  if (session) { const back = sessionStorage.getItem('sunsik-tab') || sessionStorage.getItem('sunsik-at'); sessionStorage.removeItem('sunsik-tab'); tab(['review', 'quick', 'dups', 'done', 'skipped', 'progress', 'stock', 'archive'].includes(back) ? back : 'review'); }
+  const me = members[session?.user] || 'You'; $('me-btn').textContent = me.slice(0, 1).toUpperCase(); $('me-btn').title = me; $('me-name').textContent = 'Logged in as ' + me;
+  if (session) { const back = sessionStorage.getItem('sunsik-tab') || sessionStorage.getItem('sunsik-at'); sessionStorage.removeItem('sunsik-tab'); tab(TABS.includes(back) ? back : 'home'); }
 }
 let lastActive = Date.now();
 function active() { lastActive = Date.now(); if (quick.length && !quickBusy && session && Date.now() - quickKeep > 120000) { quickKeep = Date.now(); rpc('claim_quick').catch(() => { quickKeep = 0; }); } if (product && !busy && session && Date.now() - lastKeep > 60000) { lastKeep = Date.now(); rpc('keep_lock', { p_id: product.id }).catch(() => { lastKeep = 0; }); } }
 
 $('login').onsubmit = async e => {
   e.preventDefault(); $('login-error').textContent = ''; const b = $('login').querySelector('button'); b.disabled = true;
-  try { save(await send('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email: $('email').value.trim(), password: $('password').value }) }, false)); $('password').value = ''; await start(); }
+  try { save(await send('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email: $('email').value.trim(), password: $('password').value }) }, false)); $('password').value = ''; $('password').type = 'password'; $('pw-eye').textContent = 'Show'; await start(); }
   catch (x) { $('login-error').textContent = x.status === 400 ? 'Wrong email or password.' : x.message; } finally { b.disabled = false; }
 };
 $('logout').onclick = async () => { try { await api('/auth/v1/logout?scope=local', { method: 'POST' }); } catch { /* log out here anyway */ } save(null); start(); };
 $('approve').onclick = () => decide('approve', 'Approved'); $('needs').onclick = () => decide('needs_photo', 'Sent for a shop photo'); $('skip').onclick = () => decide('skip', (product?.skipped_by || []).some(id => id !== session.user) ? 'You both skipped it. It is now in Skipped.' : 'Skipped. It goes to ' + other() + '.');
 $('name').oninput = buttons; $('image').onchange = () => setPhoto($('image').value.trim()); $('again').onclick = next; $('to-dups').onclick = () => tab('dups'); $('takeback').onclick = async () => { try { await rpc('take_back_skipped'); await next(); } catch (e) { problem(e); } };
-$('tab-review').onclick = () => tab('review'); $('tab-done').onclick = () => tab('done'); $('tab-progress').onclick = () => tab('progress'); $('tab-dups').onclick = () => tab('dups'); $('tab-skipped').onclick = () => tab('skipped'); $('only').onchange = () => { shown = 60; done(); }; $('more').onclick = () => { shown += 60; done(); }; $('d-close').onclick = () => $('detail').close();
+for (const t of TABS) $('tab-' + t).onclick = () => tab(t); $('brand').onclick = () => { if (session) tab('home'); };
 $('add').onclick = () => $('file').click(); $('file').onchange = () => { openCrop($('file').files[0]); $('file').value = ''; };
 // Quick check: a pasted photo goes to the card that was clicked (or whose name is being typed).
 async function quickPhoto(q, file) {
@@ -539,10 +517,151 @@ addEventListener('paste', e => {
     const q = quick.find(x => x.card?.contains(document.activeElement)) || quickTarget; if (!q) { $('q-err').textContent = 'First click the photo box of the product, then press Ctrl+V.'; return; } openCrop(f, null, q); return; }
  const f = [...(e.clipboardData?.files || [])].find(f => f.type.startsWith('image/')); if (f && !$('review').hidden) { e.preventDefault(); openCrop(f); } });
 for (const t of ['dragover', 'drop']) addEventListener(t, e => { e.preventDefault(); if (t === 'drop' && !$('review').hidden) openCrop([...e.dataTransfer.files].find(f => f.type.startsWith('image/'))); });
-$('find').oninput = () => { clearTimeout(done.t); done.t = setTimeout(done, 300); };
 for (const ev of ['pointerdown', 'keydown', 'pointermove', 'scroll']) addEventListener(ev, active, { passive: true });
 const net = () => show('offline', !navigator.onLine); addEventListener('online', net); addEventListener('offline', net); net();
 // Quick check: keep the page's products locked while this person is away on Google or Facebook (up to 30 minutes), so the other person never gets the same ones.
 setInterval(() => { if (quick.length && !quickBusy && session && Date.now() - lastActive < 1800000 && Date.now() - quickKeep > 110000) { quickKeep = Date.now(); rpc('claim_quick').catch(() => { quickKeep = 0; }); } }, 60000);
 setInterval(() => { if (session && !document.hidden) { if (!$('review').hidden && !$('empty').hidden && !product) next(); else refreshCounts(); } }, 30000);
+// Home, Products, search and the product card. Every Odoo product is in exactly one group (kind), so the groups always add up.
+const KINDS = {
+  done: ['Done', 'Name and photo checked'],
+  photo: ['Needs a photo', 'Name checked, the photo is still missing'],
+  check: ['To check', 'Waiting in Quick check or Review'],
+  rs1: ['Rs 1, never sold', 'Waiting for your OK to archive'],
+  copy: ['Duplicate copy', 'You kept another copy, so this one will be archived'],
+  unused: ['Not used, no stock', 'No sale in 12 months and no stock. Archive them after your OK'],
+  shelf: ['Not selling, stock shown', 'No sale in 12 months, but Odoo shows stock. Look on the shelf first'],
+  waiting: ['Not in our list yet', 'New products, services like printing, or copies waiting for a duplicate decision'],
+  archived: ['Archived in Odoo', 'The shops no longer see these']
+}, ORDER = Object.keys(KINDS);
+const SHORT = { SIGTR: 'Indira', SQTRI: 'Anand', '9Mile': '9th', '8Mile': '8th', SSSWH: 'Store' };
+const ACTION = { approve: 'Approved', needs_photo: 'Sent for a photo', photo: 'Photo added', skip: 'Skipped', auto: 'Done automatically', price_name: 'Price put back in the name', reopen: 'Opened again', suggest_archive: 'Suggested to archive', merge: 'Duplicate decided', different: 'Marked as different' };
+const who = id => id ? members[id] || 'Someone' : 'Claude', pct = (a, b) => b ? (Math.floor(a / b * 1000) / 10).toLocaleString('en-GB') + '%' : '0%';
+const dt = s => s ? new Date(s.length > 10 ? s : s + 'T12:00').toLocaleString('en-GB', s.length > 10 ? { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+const pic = (url, cls) => { if (!/^https:\/\//.test(url || '')) return el('span', null, 'noimg ' + (cls || '')); const i = el('img', null, cls); i.src = url; i.alt = ''; i.loading = 'lazy'; i.onerror = () => i.replaceWith(el('span', null, 'noimg ' + (cls || ''))); return i; };
+const kindTag = k => el('span', KINDS[k]?.[0] || k, 'tag k-' + k);
+const hit = (node, go) => { node.tabIndex = 0; node.onclick = go; node.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; return node; };
+
+async function home() {
+  let h; try { h = await rpc('home'); } catch (e) { $('h-sub').textContent = e.message; return; }
+  if ($('home').hidden) return;
+  const k = h.kinds || {}, n = x => k[x] || 0, me = members[session?.user] || '', hr = new Date().getHours();
+  $('h-hello').textContent = (hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + (me ? ', ' + me : '');
+  const job = n('done') + n('photo') + n('check'), named = n('done') + n('photo');
+  $('h-sub').textContent = 'Our job is the ' + num(job) + ' products the shops really use. All numbers here are live.';
+  $('h-data').textContent = 'Sales and stock from the Odoo backup of 18 Dec 2026';
+  $('h-names').textContent = pct(named, job); $('h-names-bar').style.width = named / job * 100 + '%';
+  $('h-names-sub').textContent = num(named) + ' of ' + num(job) + ' have a checked name. ' + (job - named ? num(job - named) + ' still to check.' : 'Nothing left to check.');
+  $('h-photos').textContent = pct(n('done'), job); $('h-photos-bar').style.width = n('done') / job * 100 + '%';
+  $('h-photos-sub').textContent = num(n('done')) + ' of ' + num(job) + ' are fully done. ' + num(n('photo')) + ' still need a photo, mostly bags and local books.';
+  const todo = [['Quick check', h.quick, () => tab('quick')], ['Review', n('check') - h.quick, () => tab('review')], ['Duplicates to decide', h.dups, () => tab('dups')], ['Need a photo', n('photo'), () => openBrowse({ kind: 'photo', q: '' })], ['Rs 1, waiting for your OK', n('rs1'), () => { aGroup = 'rs1'; tab('archive'); }]].filter(t => t[1] > 0);
+  $('h-todo').replaceChildren(...(todo.length ? todo.map(([t, c, go]) => { const li = hit(el('li'), go); li.append(el('span', t), el('b', num(c))); return li; }) : [el('li', 'Nothing left to do. Well done.', 'soft')]));
+  $('h-all-sub').textContent = num(h.odoo) + ' products in Odoo: ' + num(h.active) + ' active and ' + num(n('archived')) + ' archived. Click a group to see its products.';
+  $('h-stack').replaceChildren(...ORDER.filter(x => n(x)).map(x => { const i = el('i', null, 'k-' + x); i.style.flexGrow = n(x); i.title = KINDS[x][0] + ': ' + num(n(x)); return i; }));
+  $('h-kinds').replaceChildren(...ORDER.filter(x => n(x)).map(x => { const b = el('button', null, 'kindbtn'); b.type = 'button'; const t = el('span'); t.append(el('i', null, 'dot k-' + x), el('strong', KINDS[x][0]), el('small', KINDS[x][1])); b.append(t, el('b', num(n(x)))); b.onclick = () => openBrowse({ kind: x, q: '' }); return b; }));
+  const today = Object.entries(h.today || {}).sort((a, b) => b[1] - a[1]).map(([id, c]) => el('li', (id === 'claude' ? 'Claude' : who(id)) + ': ' + num(c) + (c === 1 ? ' product' : ' products') + ' done'));
+  const busy = (h.busy || []).filter(b => b.by !== session?.user).map(b => el('li', who(b.by) + ' is working on ' + b.name, 'soft'));
+  $('h-today').replaceChildren(...(today.length || busy.length ? [...today, ...busy] : [el('li', 'Nothing done yet today.', 'soft')]));
+  $('h-recent').replaceChildren(...(h.recent || []).map(r => { const li = hit(el('li', null, 'go'), () => openItem(r.id)), t = el('span'); t.append(el('strong', r.name || ''), el('small', (ACTION[r.action] || r.action) + ' · ' + who(r.by) + ' · ' + ago(r.at))); li.append(t); return li; }));
+  const tile = (p, line) => { const li = hit(el('li'), () => openItem(p.id)); li.append(pic(p.image), el('strong', p.name), el('small', line)); return li; };
+  $('h-top').replaceChildren(...(h.top || []).map(p => tile(p, num(p.m1) + ' sold · ' + money(p.price))));
+  $('h-new').replaceChildren(...(h.newest || []).map(p => tile(p, 'Added ' + dt(p.made) + ' · ' + money(p.price))));
+  const sg = h.stock || {}, prob = [['minus', 'Below zero'], ['shop', 'Below zero in one shop'], ['odd', 'Numbers that look wrong'], ['service', 'Should have no stock'], ['still', 'Stock shown but not selling']].filter(x => sg[x[0]]);
+  $('h-stock').replaceChildren(...prob.map(([g, t]) => { const li = hit(el('li', null, 'go row'), () => { sGroup = g; $('s-find').value = ''; tab('stock'); }); li.append(el('span', t), el('b', num(sg[g]))); return li; }), ...(h.counted ? [el('li', num(h.counted) + ' products counted by you so far', 'soft')] : []));
+}
+
+let bKind = '', bRows = [], bAsked = 0;
+for (const [k, v] of Object.entries(SHOPS)) $('b-shop').append(new Option(v, k));
+function openBrowse(o = {}) { if ('kind' in o) bKind = o.kind; if ('q' in o) $('b-q').value = o.q; if ($('browse').hidden) tab('browse'); else browse(); }
+async function browse(more) {
+  const mine = ++bAsked, from = more ? bRows.length : 0, q = $('b-q').value.trim(), msg = t => { const tr = el('tr'), td = el('td', t, 'soft'); td.colSpan = 6; tr.append(td); return tr; };
+  if (!more) $('b-rows').replaceChildren(msg('Loading...'));
+  try {
+    const r = await rpc('browse', { p_q: q, p_kind: bKind, p_shop: $('b-shop').value, p_sort: $('b-sort').value, p_from: from, p_limit: 50 }); if (mine !== bAsked) return;
+    const all = Object.values(r.counts).reduce((a, b) => a + b, 0), cnt = bKind ? r.counts[bKind] || 0 : all;
+    const chip = (key, label, c) => { const b = el('button', null, 'chipbtn'); b.type = 'button'; b.setAttribute('aria-pressed', bKind === key); if (key) b.append(el('i', null, 'dot k-' + key)); b.append(label + ' ', el('b', num(c))); b.onclick = () => { bKind = key; browse(); }; return b; };
+    $('b-kinds').replaceChildren(chip('', 'All', all), ...ORDER.filter(x => r.counts[x] || x === bKind).map(x => chip(x, KINDS[x][0], r.counts[x] || 0)));
+    $('b-count').textContent = num(cnt) + (cnt === 1 ? ' product' : ' products') + (q ? ' match \u201c' + q + '\u201d' : '') + ($('b-shop').value ? ' in ' + SHOPS[$('b-shop').value] : '');
+    $('b-help').textContent = bKind ? KINDS[bKind][1] + '.' : 'Every product in Odoo, active and archived. Click one to see its stock, sales and history.';
+    bRows = more ? [...bRows, ...r.rows] : r.rows; const rows = r.rows.map(browseRow);
+    more ? $('b-rows').append(...rows) : $('b-rows').replaceChildren(...(rows.length ? rows : [msg('Nothing matches. Try fewer words, or press All.')]));
+    show('b-more', bRows.length < cnt);
+  } catch (e) { if (mine === bAsked) $('b-rows').replaceChildren(msg(e.message)); }
+}
+function browseRow(p) {
+  const tr = hit(el('tr'), () => openItem(p.id)), name = el('td'), t = el('span'), st = el('td', null, 'num'), last = el('td');
+  t.append(el('strong', p.name), el('small', [p.old !== p.name ? 'Odoo: ' + p.old : '', p.barcode || 'No barcode'].filter(Boolean).join(' · ')), kindTag(p.kind)); const w = el('div', null, 'b-name'); w.append(pic(p.image), t); name.append(w);
+  st.append(el('b', whole(p.total || 0), p.total < 0 ? 'low' : '')); const per = Object.entries(p.stock || {}).filter(([, v]) => v).map(([s, v]) => SHORT[s] + ' ' + whole(v)).join(' · '); if (per) st.append(el('small', per));
+  last.append(el('span', p.last ? dt(p.last.slice(0, 10)) : 'Never')); if (p.last) last.append(el('small', ago(p.last)));
+  tr.append(name, el('td', money(p.price), 'num price'), st, el('td', num(p.q12 || 0), 'num'), last, el('td', p.made ? dt(p.made) : '')); return tr;
+}
+$('b-q').oninput = () => { clearTimeout(browse.t); browse.t = setTimeout(browse, 250); }; $('b-shop').onchange = () => browse(); $('b-sort').onchange = () => browse(); $('b-more').onclick = () => browse(true);
+
+// The full card of one product: everything we know about it.
+let itemAsked = 0;
+async function openItem(id) {
+  const mine = ++itemAsked; let p; try { p = await rpc('product_full', { p_id: id }); } catch (e) { toast(e.message); return; } if (mine !== itemAsked) return; if (!p) { toast('This product is not in the list.'); return; }
+  closeSearch(); const f = p.info || {}, pr = p.product || {};
+  $('i-img').hidden = !p.image; $('i-none').hidden = !!p.image; p.image ? $('i-img').src = p.image : $('i-img').removeAttribute('src');
+  $('i-kind').replaceChildren(kindTag(p.kind), ' ' + (KINDS[p.kind]?.[1] || ''));
+  $('i-name').textContent = p.name; $('i-old').textContent = p.old !== p.name ? 'Name in Odoo: ' + p.old : '';
+  $('i-price').textContent = money(p.price); $('i-code').textContent = p.barcode ? 'Barcode ' + p.barcode + (barcodeKind(p.barcode) === 'inhouse' ? ' (in-house code)' : '') : 'No barcode';
+  const shopName = s => (s || '').replace(/ Triolet$/, '').replace('Shrimati ', '');
+  $('i-facts').replaceChildren(...pairs([
+    ['Sold', f.all ? num(f.all) + ' in all · ' + num(f.q12 || 0) + ' in 12 months · ' + num(f.m1 || 0) + ' in the last month' : 'Never sold'],
+    ['Last sold', f.last ? dt(f.last) + ' (' + ago(f.last) + '), ' + shopName(f.shop) + ', paid ' + money(f.paid) : 'Never'],
+    ...(f.first ? [['First sold', dt(f.first)]] : []),
+    ['Added to Odoo', f.made ? dt(f.made) + ' (' + ago(f.made) + ')' : 'Not known'],
+    ['Category', p.category || 'None'], ['Odoo number', String(p.id)],
+    ...(pr.note || pr.quick_note || pr.archive_note ? [['Note', [pr.note, pr.quick_note, pr.archive_note].filter(Boolean).join(' · ')]] : []),
+    ...(pr.locked ? [['Now', who(pr.locked_by) + ' has it open']] : [])]));
+  const can = p.status && ['review', 'approved', 'needs_photo'].includes(p.status) && !pr.dup_of && p.kind !== 'copy';
+  $('i-do').hidden = !can; $('i-do').textContent = p.status === 'review' ? 'Check it now' : p.status === 'needs_photo' ? 'Add a photo' : 'Change name or photo';
+  $('i-do').onclick = () => { $('item').close(); openAgain(p.id); };
+  $('i-count').hidden = p.kind === 'archived'; $('i-count').onclick = () => openCount({ id: p.id, name: p.name, old: p.old, barcode: p.barcode, price: p.price, stock: p.stock || {}, counted: p.counted, last: f.last });
+  const row = (cells, cls) => { const tr = el('tr', null, cls); cells.forEach((c, i) => tr.append(el(i ? 'td' : 'th', c))); return tr; };
+  const stock = Object.entries(SHOPS).filter(([k]) => (p.stock || {})[k] || p.counted?.[k]);
+  $('i-stock').replaceChildren(row(['Shop', 'Odoo', 'Counted'], 'head'), ...(stock.length ? stock.map(([k, name]) => { const tr = row([name, whole(p.stock?.[k] || 0), p.counted?.[k] ? whole(p.counted[k].n) + ' (' + who(p.counted[k].by) + ', ' + ago(p.counted[k].at) + ')' : '']); if ((p.stock?.[k] || 0) < 0) tr.children[1].className = 'low'; return tr; }) : [row(['No stock in any shop', '', ''])]), row(['In all', whole(p.total || 0), ''], 'foot'));
+  const by = Object.entries(f.by || {}).sort((a, b) => b[1].n - a[1].n);
+  $('i-sales').replaceChildren(row(['Shop', 'Sold', 'Last sold'], 'head'), ...(by.length ? by.map(([s, v]) => row([s, num(v.n), dt(v.last)])) : [row(['Never sold', '', ''])]));
+  $('i-hist').replaceChildren(...(p.history?.length ? p.history.map(h => { const li = el('li'); li.append(el('strong', (ACTION[h.action] || h.action.replace(/_/g, ' ')) + (h.name ? ': ' + h.name : '')), el('small', who(h.by) + ' · ' + dt(h.at) + (h.note ? ' · ' + h.note : ''))); return li; }) : [el('li', 'Nothing done to this product yet.', 'soft')]));
+  if (!$('item').open) $('item').showModal(); $('item').scrollTop = 0;
+}
+$('i-x').onclick = () => $('item').close(); $('item').onclick = e => { if (e.target === $('item')) $('item').close(); };
+
+// Search as you type, in the bar at the top: every Odoo product, by name, barcode or number.
+let qAsked = 0, qSel = -1, qRows = [], qAll = 0;
+function closeSearch() { show('q-results', false); $('q').setAttribute('aria-expanded', 'false'); $('q').removeAttribute('aria-activedescendant'); qSel = -1; }
+function qMark() { [...$('q-results').querySelectorAll('[role=option]')].forEach((o, i) => o.setAttribute('aria-selected', i === qSel)); qSel >= 0 ? $('q').setAttribute('aria-activedescendant', 'qo' + qSel) : $('q').removeAttribute('aria-activedescendant'); }
+async function search() {
+  const v = $('q').value.trim(), mine = ++qAsked; if (!v) return closeSearch();
+  try {
+    const r = await rpc('browse', { p_q: v, p_sort: 'sold', p_limit: 8 }); if (mine !== qAsked || document.activeElement !== $('q')) return;
+    qAll = Object.values(r.counts).reduce((a, b) => a + b, 0); qRows = r.rows; qSel = -1;
+    const opts = qRows.map((p, i) => { const o = el('div', null, 'q-opt'), t = el('span'); o.id = 'qo' + i; o.setAttribute('role', 'option'); t.append(el('strong', p.name), el('small', [money(p.price), 'Stock ' + whole(p.total || 0), p.barcode || ''].filter(Boolean).join(' · '))); o.append(pic(p.image), t, kindTag(p.kind)); o.onmousedown = e => { e.preventDefault(); openItem(p.id); }; return o; });
+    const all = el('button', qAll ? 'See all ' + num(qAll) + (qAll === 1 ? ' result' : ' results') : 'Nothing found for \u201c' + v + '\u201d', 'q-all'); all.type = 'button'; all.disabled = !qAll; all.onmousedown = e => { e.preventDefault(); seeAll(); };
+    $('q-results').replaceChildren(...opts, all); show('q-results', true); $('q').setAttribute('aria-expanded', 'true');
+  } catch (e) { if (mine === qAsked) { $('q-results').replaceChildren(el('p', e.message, 'error')); show('q-results', true); } }
+}
+function seeAll() { const v = $('q').value.trim(); closeSearch(); $('q').blur(); openBrowse({ q: v, kind: '' }); }
+$('q').oninput = () => { clearTimeout(search.t); search.t = setTimeout(search, 180); };
+$('q').onfocus = () => { if ($('q').value.trim()) search(); };
+$('q').onblur = () => setTimeout(closeSearch, 120);
+$('q').onkeydown = e => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if ($('q-results').hidden) return search(); e.preventDefault(); const n = qRows.length; qSel = !n ? -1 : e.key === 'ArrowDown' ? (qSel + 1 >= n ? -1 : qSel + 1) : (qSel - 1 < -1 ? n - 1 : qSel - 1); qMark(); }
+  else if (e.key === 'Enter') { e.preventDefault(); if (qSel >= 0 && qRows[qSel]) openItem(qRows[qSel].id); else if ($('q').value.trim()) seeAll(); }
+  else if (e.key === 'Escape') { closeSearch(); $('q').blur(); }
+};
+addEventListener('keydown', e => { if (e.key === '/' && session && !e.ctrlKey && !e.metaKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') && !document.querySelector('dialog[open]')) { e.preventDefault(); $('q').focus(); $('q').select(); } });
+
+// Menus in the bar: To do, and the account.
+const MENUS = [['work-btn', 'work-menu'], ['me-btn', 'me-menu']];
+function closeMenus(except) { for (const [b, m] of MENUS) if (b !== except) { show(m, false); $(b).setAttribute('aria-expanded', 'false'); } }
+for (const [b, m] of MENUS) $(b).onclick = () => { const open = $(m).hidden; closeMenus(b); show(m, open); $(b).setAttribute('aria-expanded', open); if (open) $(m).querySelector('button')?.focus(); };
+document.addEventListener('click', e => { if (!e.target.closest('.menu')) closeMenus(); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && MENUS.some(([, m]) => !$(m).hidden)) { const open = MENUS.find(([, m]) => !$(m).hidden); closeMenus(); $(open[0]).focus(); } });
+
+// Login: show or hide the password.
+$('pw-eye').onclick = () => { const on = $('password').type === 'password'; $('password').type = on ? 'text' : 'password'; $('pw-eye').textContent = on ? 'Hide' : 'Show'; $('pw-eye').setAttribute('aria-pressed', on); $('password').focus(); };
+setInterval(() => { if (session && !document.hidden && !$('home').hidden && !document.querySelector('dialog[open]')) home(); }, 60000);
 start();
