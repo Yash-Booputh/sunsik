@@ -1,4 +1,4 @@
-import { details, missing, label, barcodeKind } from './details.js?v=30';
+import { details, missing, label, barcodeKind } from './details.js?v=31';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -504,7 +504,8 @@ async function start() {
   try { members = Object.fromEntries((await api('/rest/v1/members?select=user_id,name')).map(m => [m.user_id, m.name])); } catch { /* names are optional */ }
   if (session) { const back = sessionStorage.getItem('sunsik-tab'); sessionStorage.removeItem('sunsik-tab'); tab(back === 'quick' ? 'quick' : 'review'); }
 }
-function active() { if (quick.length && !quickBusy && session && Date.now() - quickKeep > 120000) { quickKeep = Date.now(); rpc('claim_quick').catch(() => { quickKeep = 0; }); } if (product && !busy && session && Date.now() - lastKeep > 60000) { lastKeep = Date.now(); rpc('keep_lock', { p_id: product.id }).catch(() => { lastKeep = 0; }); } }
+let lastActive = Date.now();
+function active() { lastActive = Date.now(); if (quick.length && !quickBusy && session && Date.now() - quickKeep > 120000) { quickKeep = Date.now(); rpc('claim_quick').catch(() => { quickKeep = 0; }); } if (product && !busy && session && Date.now() - lastKeep > 60000) { lastKeep = Date.now(); rpc('keep_lock', { p_id: product.id }).catch(() => { lastKeep = 0; }); } }
 
 $('login').onsubmit = async e => {
   e.preventDefault(); $('login-error').textContent = ''; const b = $('login').querySelector('button'); b.disabled = true;
@@ -538,5 +539,7 @@ for (const t of ['dragover', 'drop']) addEventListener(t, e => { e.preventDefaul
 $('find').oninput = () => { clearTimeout(done.t); done.t = setTimeout(done, 300); };
 for (const ev of ['pointerdown', 'keydown', 'pointermove', 'scroll']) addEventListener(ev, active, { passive: true });
 const net = () => show('offline', !navigator.onLine); addEventListener('online', net); addEventListener('offline', net); net();
+// Quick check: keep the page's products locked while this person is away on Google or Facebook (up to 30 minutes), so the other person never gets the same ones.
+setInterval(() => { if (quick.length && !quickBusy && session && Date.now() - lastActive < 1800000 && Date.now() - quickKeep > 110000) { quickKeep = Date.now(); rpc('claim_quick').catch(() => { quickKeep = 0; }); } }, 60000);
 setInterval(() => { if (session && !document.hidden) { if (!$('review').hidden && !$('empty').hidden && !product) next(); else refreshCounts(); } }, 30000);
 start();
