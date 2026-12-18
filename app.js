@@ -1,4 +1,4 @@
-import { details, missing, label, barcodeKind } from './details.js?v=31';
+import { details, missing, label, barcodeKind } from './details.js?v=32';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -390,8 +390,8 @@ function quickCard(q) {
   const card = document.createElement('article'), pic = document.createElement('button'), im = document.createElement('img'), old = document.createElement('small'), name = document.createElement('textarea'), foot = document.createElement('div'), price = document.createElement('span'), wrong = document.createElement('button'), note = document.createElement('em'), gl = document.createElement('a'), fb = document.createElement('a'), ed = document.createElement('button');
   const mark = (on, why) => { q.bad = on; q.why = on ? why || '' : null; card.classList.toggle('bad', on); wrong.setAttribute('aria-pressed', on); wrong.textContent = on ? why || 'Goes to Review' : 'Not right'; quickButton(); };
   card.className = 'q-card'; pic.className = 'q-pic'; pic.type = wrong.type = 'button'; pic.setAttribute('aria-label', 'Bigger photo'); name.rows = 2; name.maxLength = 200; name.value = q.name; name.setAttribute('aria-label', 'Final name'); foot.className = 'q-foot'; wrong.className = 'q-bad';
-  old.textContent = q.old; old.title = q.old; note.className = 'q-note'; note.textContent = note.title = q.note || ''; price.textContent = q.price == null ? '' : 'Rs ' + (+q.price).toFixed(0); name.oninput = () => { q.name = name.value; };
-  gl.className = 'q-g'; gl.textContent = 'Google'; gl.target = '_blank'; gl.rel = 'noopener noreferrer'; gl.href = 'https://www.google.com/search?udm=2&q=' + encodeURIComponent(q.name || q.old); gl.title = 'Find a photo, copy it, then click the photo box here and press Ctrl+V';
+  old.textContent = q.old; old.title = q.old; note.className = 'q-note'; note.textContent = note.title = q.note || ''; price.textContent = q.price == null ? '' : 'Rs ' + (+q.price).toFixed(0); name.oninput = () => { q.name = name.value; const u = encodeURIComponent(q.name || q.old); gl.href = 'https://www.google.com/search?q=' + u; fb.href = 'https://www.facebook.com/search/top?q=' + u; };
+  gl.className = 'q-g'; gl.textContent = 'Google'; gl.target = '_blank'; gl.rel = 'noopener noreferrer'; gl.href = 'https://www.google.com/search?q=' + encodeURIComponent(q.name || q.old); gl.title = 'Google with its AI Overview: often finds local books. Copy the photo, come back and press Ctrl+V';
   fb.className = 'q-g'; fb.textContent = 'Facebook'; fb.target = '_blank'; fb.rel = 'noopener noreferrer'; fb.href = 'https://www.facebook.com/search/top?q=' + encodeURIComponent(q.name || q.old); fb.title = 'Local books are often only on Facebook. Copy the cover there, then click the photo box here and press Ctrl+V';
   ed.type = 'button'; ed.className = 'q-g q-ed'; ed.textContent = 'Edit'; ed.title = 'Crop the photo or add text';
   ed.onclick = async () => {
