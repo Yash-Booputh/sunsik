@@ -1,4 +1,4 @@
-import { details, missing, label, barcodeKind } from './details.js?v=33';
+import { details, missing, label, barcodeKind } from './details.js?v=34';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -97,12 +97,14 @@ $('stage').onpointerdown = e => {
   const hit = texts.find(t => t.el === e.target), up = () => { $('stage').onpointermove = null; };
   if (hit) { picked = hit; $('text').blur(); drawTexts(); const [ax, ay] = at(e), bx = hit.x, by = hit.y; $('stage').onpointermove = ev => { const [x, y] = at(ev); hit.x = Math.min(crop.r, Math.max(crop.x, bx + x - ax)); hit.y = Math.min(crop.b, Math.max(crop.y, by + y - ay)); drawTexts(); }; $('stage').onpointerup = $('stage').onpointercancel = up; return; }
   if (document.activeElement === $('text')) $('text').blur();
-  const [sx, sy] = at(e), from = { ...crop }, full = crop.x === 0 && crop.y === 0 && crop.r === 1 && crop.b === 1, side = e.target.dataset.h || (e.target === $('box') && !full ? 'move' : 'new');
+  const [sx, sy] = at(e), from = { ...crop }, full = crop.x === 0 && crop.y === 0 && crop.r === 1 && crop.b === 1, nx = 18 / rect.width, ny = 18 / rect.height, inY = sy > from.y - ny && sy < from.b + ny, inX = sx > from.x - nx && sx < from.r + nx;
+  const near = (inY && Math.abs(sx - from.x) < nx ? 'w' : inY && Math.abs(sx - from.r) < nx ? 'e' : '') + (inX && Math.abs(sy - from.y) < ny ? 'n' : inX && Math.abs(sy - from.b) < ny ? 's' : '');   // an edge is grabbed anywhere along it
+  const side = e.target.dataset.h || near || (e.target === $('box') && !full ? 'move' : 'new'), dx = (side.includes('w') ? from.x : from.r) - sx, dy = (side.includes('n') ? from.y : from.b) - sy;   // the edge keeps its distance to the cursor, so it never jumps
   $('stage').onpointermove = ev => {
     const [x, y] = at(ev);
     if (side === 'move') { const w = from.r - from.x, t = from.b - from.y; crop.x = Math.min(1 - w, Math.max(0, from.x + x - sx)); crop.y = Math.min(1 - t, Math.max(0, from.y + y - sy)); crop.r = crop.x + w; crop.b = crop.y + t; }
     else if (side === 'new') { if (Math.abs(x - sx) < .02 || Math.abs(y - sy) < .02) return; crop.x = Math.min(x, sx); crop.r = Math.max(x, sx); crop.y = Math.min(y, sy); crop.b = Math.max(y, sy); }
-    else { if (side.includes('w')) crop.x = Math.min(x, crop.r - .04); if (side.includes('e')) crop.r = Math.max(x, crop.x + .04); if (side.includes('n')) crop.y = Math.min(y, crop.b - .04); if (side.includes('s')) crop.b = Math.max(y, crop.y + .04); }
+    else { const ex = Math.min(1, Math.max(0, x + dx)), ey = Math.min(1, Math.max(0, y + dy)); if (side.includes('w')) crop.x = Math.min(ex, crop.r - .04); if (side.includes('e')) crop.r = Math.max(ex, crop.x + .04); if (side.includes('n')) crop.y = Math.min(ey, crop.b - .04); if (side.includes('s')) crop.b = Math.max(ey, crop.y + .04); }
     drawBox();
   };
   $('stage').onpointerup = $('stage').onpointercancel = () => { $('stage').onpointermove = null; };
@@ -136,8 +138,8 @@ $('recrop').onclick = async () => {
 
 async function shrink(file) {
   let bmp; try { bmp = await createImageBitmap(file); } catch { throw new Fail('This file is not a photo the page can open. Try a JPG or PNG.'); }
-  if (Math.max(bmp.width, bmp.height) < 180 || Math.min(bmp.width, bmp.height) < 40) { bmp.close(); throw new Fail('This photo is too small and would look blurry. Open the photo bigger on Google first, then copy it.'); }
-  const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+  if (Math.max(bmp.width, bmp.height) < 60 || Math.min(bmp.width, bmp.height) < 20) { bmp.close(); throw new Fail('This photo is far too small. Open the photo bigger on Google first, then copy it.'); }
+  const big = Math.max(bmp.width, bmp.height), k = big < 500 ? 500 / big : Math.min(1, 1600 / big), cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
   const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(bmp, 0, 0, cv.width, cv.height); bmp.close();
   const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .88)); if (!blob) throw new Fail('The photo could not be read. Try another one.'); return blob;
 }
@@ -403,7 +405,7 @@ function quickCard(q) {
     ed.disabled = false; ed.textContent = 'Edit'; if (blob && card.isConnected) openCrop(blob, null, q);
   };
   q.card = card; q.mark = mark; q.pic = pic; q.im = im; im.alt = '';
-  q.show = () => { pic.replaceChildren(); pic.disabled = false; if (q.adding) { pic.textContent = 'Adding...'; return; } ed.hidden = !q.image; fb.hidden = !!q.image; if (q.image) { im.src = q.image; pic.append(im); pic.title = 'Click for a bigger photo. To change it, click the name and press Ctrl+V'; } else { pic.textContent = quickTarget === q ? 'Now press Ctrl+V' : 'No photo yet: click, then Ctrl+V'; pic.title = ''; } card.classList.toggle('target', quickTarget === q); };
+  q.show = () => { pic.replaceChildren(); pic.disabled = false; if (q.adding) { pic.textContent = 'Adding...'; return; } ed.hidden = !q.image; fb.hidden = !!q.image; if (q.image) { im.src = q.image; pic.append(im); pic.title = 'Click for a bigger photo. To change it, click the name and press Ctrl+V'; } else { pic.textContent = q.err ? 'Not added: ' + q.err : quickTarget === q ? 'Now press Ctrl+V' : 'No photo yet: click, then Ctrl+V'; pic.title = ''; } card.classList.toggle('target', quickTarget === q); };
   im.onerror = () => { if (card.isConnected && q.image) mark(true, 'Photo missing'); };
   pic.onclick = () => { if (q.adding) return; if (q.image) { $('zoom-img').src = q.image; $('zoom').showModal(); return; } const was = quickTarget; quickTarget = q; was?.show?.(); q.show(); };
   name.onfocus = () => { if (quickTarget !== q) { const was = quickTarget; quickTarget = q; was?.show?.(); q.show(); } };
@@ -520,14 +522,14 @@ $('tab-review').onclick = () => tab('review'); $('tab-done').onclick = () => tab
 $('add').onclick = () => $('file').click(); $('file').onchange = () => { openCrop($('file').files[0]); $('file').value = ''; };
 // Quick check: a pasted photo goes to the card that was clicked (or whose name is being typed).
 async function quickPhoto(q, file) {
-  if (!q || q.adding || quickBusy) return; q.adding = true; q.show(); quickButton(); $('q-err').textContent = '';
+  if (!q || q.adding || quickBusy) { if (q) toast('Wait a moment, then press Ctrl+V again.'); return; } q.err = ''; q.adding = true; q.show(); quickButton(); $('q-err').textContent = '';
   try {
     const blob = await shrink(file), path = q.id + '/' + crypto.randomUUID() + '.jpg';
     await api('/storage/v1/object/product-photos/' + path, { method: 'POST', body: blob, headers: { 'Content-Type': 'image/jpeg', 'cache-control': 'max-age=31536000' }, slow: true });
     const url = URL_ + '/storage/v1/object/public/product-photos/' + path;
     if (!await rpc('quick_photo', { p_id: q.id, p_url: url })) throw new Fail('This product was released to someone else. Press Check again for new ones.');   // saved at once, so a refresh keeps it
     q.image = q.mine = url; if (q.why === 'Photo missing') q.mark(false);
-  } catch (e) { $('q-err').textContent = (e.status === 403 || /row-level|policy/i.test(e.message)) ? 'This product was released to someone else. Press Check again for new ones.' : e.message; }
+  } catch (e) { q.err = (e.status === 403 || /row-level|policy/i.test(e.message)) ? 'This product was released to someone else. Press Check again for new ones.' : e.message; $('q-err').textContent = q.err; toast('Photo not added: ' + q.err); }
   q.adding = false; if (q.card.isConnected) q.show(); quickButton();
 }
 function quickBack() { const q = quickTarget; if (document.hidden || $('quick').hidden || !q?.card?.isConnected) return; q.card.scrollIntoView({ block: 'center', behavior: 'smooth' }); q.card.classList.remove('flash'); void q.card.offsetWidth; q.card.classList.add('flash'); }
