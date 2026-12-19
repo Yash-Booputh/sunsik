@@ -1,5 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=46';
-import { initCats } from './cats.js?v=46';
+import { details, missing, label, barcodeKind } from './details.js?v=47';
+import { initCats } from './cats.js?v=47';
+import { till } from './till.js?v=47';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -104,7 +105,10 @@ async function withBand(blob) {
 // Saves a photo of a product: the clean one, and with gen also <same name>-g.jpg with the band (the one shown and used). Returns the URL to use.
 async function savePhoto(id, file, gen) {
   const blob = await shrink(file), name = id + '/' + crypto.randomUUID(), up = (path, b) => api('/storage/v1/object/product-photos/' + path, { method: 'POST', body: b, headers: { 'Content-Type': 'image/jpeg', 'cache-control': 'max-age=31536000' }, slow: true });
-  await up(name + '.jpg', blob); if (!gen) return URL_ + '/storage/v1/object/public/product-photos/' + name + '.jpg';
+  await up(name + '.jpg', blob);
+  // The photo for Odoo's till, made exactly like the Odoo upload does (site/till.js): <name>-till.jpg, square 512, with the till's own GENERAL IMAGE band when it is a general image.
+  try { const bmp = await createImageBitmap(blob), c = till(bmp, !!gen); bmp.close(); const t = await new Promise(r => c.toBlob(r, 'image/jpeg', .92)); if (t) await up(name + '-till.jpg', t); } catch { /* the upload to Odoo can still make it from the clean photo */ }
+  if (!gen) return URL_ + '/storage/v1/object/public/product-photos/' + name + '.jpg';
   await up(name + '-g.jpg', await withBand(blob)); return URL_ + '/storage/v1/object/public/product-photos/' + name + '-g.jpg';
 }
 const cleanOf = url => /\/[0-9a-f-]{36}-g\.jpg$/.test(url || '') ? url.replace(/-g\.jpg$/, '.jpg') : null;

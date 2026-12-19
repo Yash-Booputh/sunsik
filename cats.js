@@ -96,7 +96,8 @@ export function initCats(X) {
         h('div', { id: 'c-special', class: 'c-special' }),
         h('div', { class: 'c-treebar' }, h('span', { text: 'Categories' }), btn('Close all', () => { S.open[S.kind].clear(); tree(); $('c-tree').scrollTop = 0; }, 'c-link c-closeall', { title: 'Close every open category in the list' })),
         h('div', { id: 'c-drop-top', class: 'c-drop-top', hidden: true, text: 'Drop here to make it a first button' }),
-        h('div', { id: 'c-tree', class: 'c-tree', role: 'tree', 'aria-label': 'Categories' })),
+        h('div', { id: 'c-tree', class: 'c-tree', role: 'tree', 'aria-label': 'Categories', onscroll: () => moreHint() }),
+        btn('\u2193 More below', () => { const t = $('c-tree'); t.scrollBy({ top: t.clientHeight * .8, behavior: 'smooth' }); }, 'c-more', { id: 'c-more', hidden: true, tabindex: -1 })),
       h('div', { id: 'c-main', class: 'c-main' })));
   const dlg = h('dialog', { id: 'c-dlg', class: 'c-dlg', 'aria-labelledby': 'c-dlg-t' }), pickDlg = h('dialog', { id: 'c-pick', class: 'c-dlg c-pickdlg', 'aria-labelledby': 'c-pick-t' });
   document.body.append(dlg, pickDlg);
@@ -159,8 +160,11 @@ export function initCats(X) {
     list.forEach(n => add(n, false));
     const keepTop = $('c-tree').scrollTop; S.afterTree = () => { $('c-tree').scrollTop = keepTop; };
     fill($('c-tree'), ...(out.length ? out : [h('p', { class: 'soft c-empty', text: q ? 'No category has \u201c' + S.q + '\u201d in its name.' : 'No categories yet. Press New to make the first one.' })]));
-    S.afterTree();
+    S.afterTree(); moreHint();
   }
+  // The list on the left scrolls: when there is more below, it fades out at the bottom and a "More below" button shows.
+  function moreHint() { const t = $('c-tree'); if (!t) return; const more = t.scrollHeight - t.scrollTop - t.clientHeight > 12; t.classList.toggle('c-fade', more); $('c-more').hidden = !more; }
+  addEventListener('resize', () => moreHint());
 
   // ---------- drag and drop: categories onto categories, products onto categories ----------
   let drag = null;

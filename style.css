@@ -204,3 +204,7 @@ main img,dialog#item img{cursor:zoom-in}#found-list img,#copies img{cursor:point
 /* For Odoo (v46) */
 .y-pair{display:flex;align-items:center;gap:6px;flex:none}.y-pair img,.y-pair .noimg{width:48px;height:48px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px}.y-pair b{color:var(--soft);font-weight:600}.y-row{cursor:pointer;border-radius:8px}.y-row:hover{background:#fff}.y-row small{display:block;font-size:13.5px;color:var(--soft)}.y-row strong{display:block;font-weight:600}.y-row>img,.y-row>.noimg{flex:none;width:56px;height:56px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px}#nav #tab-sync .badge{background:#7d746c}
 .list .plain>span.y-pair{flex:none}
+/* Category list: show that it scrolls (v47) */
+.c-tree.c-fade{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 70px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 70px),transparent)}
+.c-more{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);min-height:34px;padding:0 16px;border-radius:17px;background:var(--ink);border-color:var(--ink);color:#fff;font-size:14px;box-shadow:0 4px 14px rgb(38 34 31/.25)}.c-more:hover:not(:disabled){background:#000;border-color:#000}
+@media(max-width:760px){.c-side{position:relative}}
