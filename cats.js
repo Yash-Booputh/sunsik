@@ -141,9 +141,10 @@ export function initCats(X) {
     if (!D()) return;
     const x = I(), list = odooView() ? x.otops : x.tops, sel = S.sel[S.kind], q = S.q, out = [];
     const hit = n => !q || n.name.toLowerCase().includes(q), keep = n => hit(n) || n.kids.some(keep);
-    const add = n => {
-      if (q && !keep(n)) return;
-      const open = q ? true : S.open[S.kind].has(n.id), key = odooView() ? 'o' + n.id : n.id, st = odooView() ? null : status(n);
+    // Search: a category whose name matches shows with everything inside it (its sub-categories, closed unless they match too).
+    const add = (n, inHit) => {
+      if (q && !inHit && !keep(n)) return;
+      const open = q ? hit(n) || n.kids.some(keep) || S.open[S.kind].has(n.id) : S.open[S.kind].has(n.id), key = odooView() ? 'o' + n.id : n.id, st = odooView() ? null : status(n);
       const tog = n.kids.length ? btn(open ? '\u25be' : '\u25b8', e => { e.stopPropagation(); S.open[S.kind][open ? 'delete' : 'add'](n.id); tree(); }, 'c-tog', { 'aria-label': (open ? 'Close ' : 'Open ') + n.name, tabindex: -1 }) : h('span', { class: 'c-tog' });
       const it = h('div', { class: 'c-item' + (q && hit(n) ? ' c-hit' : ''), role: 'treeitem', tabindex: 0, 'aria-level': n.depth, 'aria-selected': sel === key, 'aria-expanded': n.kids.length ? String(open) : null, style: null, onclick: () => select(key),
         onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(key); } else if (e.key === 'ArrowRight' && n.kids.length && !open) { S.open[S.kind].add(n.id); tree(); } else if (e.key === 'ArrowLeft' && open) { S.open[S.kind].delete(n.id); tree(); } } },
@@ -152,9 +153,9 @@ export function initCats(X) {
         h('span', { class: 'c-name', text: n.name }), st ? h('i', { class: 'c-st c-st-' + st[0], title: st[1], 'aria-label': st[1] }) : null, h('b', { class: 'c-n', text: num(n.total) }));
       it.style.paddingLeft = (n.depth - 1) * 18 + 4 + 'px';
       if (!odooView()) { dragSource(it, n); dropTarget(it, n); }
-      out.push(it); if (open) n.kids.forEach(add);
+      out.push(it); if (open) n.kids.forEach(k => add(k, inHit || (q && hit(n))));
     };
-    list.forEach(add);
+    list.forEach(n => add(n, false));
     const keepTop = $('c-tree').scrollTop; S.afterTree = () => { $('c-tree').scrollTop = keepTop; };
     fill($('c-tree'), ...(out.length ? out : [h('p', { class: 'soft c-empty', text: q ? 'No category has \u201c' + S.q + '\u201d in its name.' : 'No categories yet. Press New to make the first one.' })]));
     S.afterTree();
