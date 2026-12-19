@@ -140,3 +140,4 @@ header{gap:14px}.brand{flex:none;min-height:40px;padding:0 4px;border:0;backgrou
 @media(max-width:480px){#nav>button,.menu>button{padding:0 6px;font-size:13.5px}.brand{font-size:18px}}
 .b-table td:nth-child(5),.b-table td:nth-child(6){white-space:nowrap}
 .menu>button{display:inline-flex;align-items:center}
+#nav .me{justify-content:center;flex:none;height:36px;line-height:1}
