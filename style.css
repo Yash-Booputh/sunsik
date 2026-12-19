@@ -197,3 +197,4 @@ main img,dialog#item img{cursor:zoom-in}#found-list img,#copies img{cursor:point
 .c-table tbody tr.c-gone{opacity:0;transition:opacity .25s}
 .c-back{display:inline-flex;align-items:center;min-height:38px;margin:0 0 10px;padding:0 14px;border-radius:19px;font-size:14.5px;font-weight:600}
 .h-catcard{margin-top:14px}.h-catcard>.small{margin:8px 0 0}.h-catrow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 12px;margin-top:10px;padding:6px 6px 8px;border-radius:8px;cursor:pointer}.h-catrow:hover{background:#f6f1ec}.h-catrow strong{display:block;font-weight:600}.h-catrow small{display:block;font-size:13px;color:var(--soft)}.h-catrow>b{font-size:22px;font-variant-numeric:tabular-nums}.h-catrow .track{grid-column:1/-1}
+.c-treebar{display:flex;justify-content:space-between;align-items:center;padding:0 6px;font-size:13px;font-weight:600;color:var(--soft)}.c-closeall{min-height:30px;font-size:13.5px}

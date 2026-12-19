@@ -94,6 +94,7 @@ export function initCats(X) {
         h('div', { class: 'c-find' }, h('input', { id: 'c-q', type: 'search', placeholder: 'Find a category', 'aria-label': 'Find a category', autocomplete: 'off', oninput: e => { S.q = e.target.value.trim().toLowerCase(); tree(); } }),
           btn('New', () => makeNew(), 'primary', { id: 'c-new', title: 'Make a new category' })),
         h('div', { id: 'c-special', class: 'c-special' }),
+        h('div', { class: 'c-treebar' }, h('span', { text: 'Categories' }), btn('Close all', () => { S.open[S.kind].clear(); tree(); $('c-tree').scrollTop = 0; }, 'c-link c-closeall', { title: 'Close every open category in the list' })),
         h('div', { id: 'c-drop-top', class: 'c-drop-top', hidden: true, text: 'Drop here to make it a first button' }),
         h('div', { id: 'c-tree', class: 'c-tree', role: 'tree', 'aria-label': 'Categories' })),
       h('div', { id: 'c-main', class: 'c-main' })));
