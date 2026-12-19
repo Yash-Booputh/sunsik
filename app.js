@@ -1,5 +1,5 @@
-import { details, missing, label, barcodeKind } from './details.js?v=44';
-import { initCats } from './cats.js?v=44';
+import { details, missing, label, barcodeKind } from './details.js?v=45';
+import { initCats } from './cats.js?v=45';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -58,13 +58,13 @@ function facts() {
 // Crop window. The box is kept as parts of the picture (0 to 1), so it stays right on any screen size.
 let crop = null, texts = [], picked = null, lastEdit = null;
 const stopped = e => { $('err').textContent = e.message; };
-async function openCrop(file, again, forQ) {
+async function openCrop(file, again, forQ, gen) {
   if (!file || (forQ ? forQ.adding || quickBusy : busy || !product)) return; $(forQ ? 'q-err' : 'err').textContent = '';
   let bmp; try { bmp = await createImageBitmap(file); } catch { const m = 'This file is not a photo the page can open. Try a JPG or PNG, or paste a screenshot.'; return forQ ? void ($('q-err').textContent = m) : stopped(new Fail(m)); }
   const k = Math.min(1, 2400 / Math.max(bmp.width, bmp.height)), cv = $('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
   const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(bmp, 0, 0, cv.width, cv.height); bmp.close();
   const cid = forQ ? 'q' + forQ.id : product.id; crop = again ? { ...again.crop, id: cid } : { id: cid, x: 0, y: 0, r: 1, b: 1 }; crop.file = file; crop.q = forQ || null; drawBox();
-  texts = again ? again.texts.map(t => ({ ...t })) : []; picked = null; if (!$('crop').open) $('crop').showModal(); drawTexts(); $('crop-use').focus();
+  texts = again ? again.texts.map(t => ({ ...t })) : []; picked = null; $('crop-gen').checked = again ? !!again.gen : !!gen; genShow(); if (!$('crop').open) $('crop').showModal(); drawTexts(); $('crop-use').focus();
   document.fonts.load('700 40px "Plus Jakarta Sans"').then(drawTexts).catch(() => {});
 }
 // Text on the photo: place and size are kept as parts of the picture too. Long text shrinks so it never runs off the kept part.
@@ -91,7 +91,23 @@ $('text-more').onclick = () => { picked = null; $('text').value = ''; drawTexts(
 $('dots').onclick = e => { if (picked && e.target.dataset.c) { picked.color = e.target.dataset.c; drawTexts(); } };
 const grow = k => { if (picked) { picked.size = Math.min(.6, Math.max(.02, textSize(picked) * k)); drawTexts(); } }; $('text-less').onclick = () => grow(1 / 1.15); $('text-big').onclick = () => grow(1.15);
 $('text-del').onclick = () => { texts = texts.filter(t => t !== picked); picked = null; drawTexts(); };
-function drawBox() { const s = $('box').style, p = v => v * 100 + '%'; s.left = p(crop.x); s.top = p(crop.y); s.width = p(crop.r - crop.x); s.height = p(crop.b - crop.y); drawTexts(); }
+function drawBox() { const s = $('box').style, p = v => v * 100 + '%'; s.left = p(crop.x); s.top = p(crop.y); s.width = p(crop.r - crop.x); s.height = p(crop.b - crop.y); genShow(); drawTexts(); }
+// GENERAL IMAGE band: shown on the crop box while editing; on the saved photo it is added under the picture, so it never hides the product.
+function genShow() { const on = !!crop && $('crop-gen').checked; $('box-gen').hidden = !on; if (on) $('box-gen').style.fontSize = Math.max(9, (crop.r - crop.x) * $('canvas').getBoundingClientRect().width * .075) + 'px'; }
+$('crop-gen').onchange = genShow;
+async function withBand(blob) {
+  const bmp = await createImageBitmap(blob), w = bmp.width, h = bmp.height, band = Math.max(36, Math.round(Math.min(w, h * 1.4) * .14)), c = document.createElement('canvas'); c.width = w; c.height = h + band;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(bmp, 0, 0); bmp.close(); g.fillStyle = '#e8684a'; g.fillRect(0, h, w, band);
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '800 100px ' + FONT; const k = Math.min(band * .58 / 100, w * .9 / g.measureText('GENERAL IMAGE').width); g.font = '800 ' + Math.floor(100 * k) + 'px ' + FONT; g.fillText('GENERAL IMAGE', w / 2, h + band / 2 + 1);
+  const out = await new Promise(r => c.toBlob(r, 'image/jpeg', .9)); if (!out) throw new Fail('The band could not be added. Try again.'); return out;
+}
+// Saves a photo of a product: the clean one, and with gen also <same name>-g.jpg with the band (the one shown and used). Returns the URL to use.
+async function savePhoto(id, file, gen) {
+  const blob = await shrink(file), name = id + '/' + crypto.randomUUID(), up = (path, b) => api('/storage/v1/object/product-photos/' + path, { method: 'POST', body: b, headers: { 'Content-Type': 'image/jpeg', 'cache-control': 'max-age=31536000' }, slow: true });
+  await up(name + '.jpg', blob); if (!gen) return URL_ + '/storage/v1/object/public/product-photos/' + name + '.jpg';
+  await up(name + '-g.jpg', await withBand(blob)); return URL_ + '/storage/v1/object/public/product-photos/' + name + '-g.jpg';
+}
+const cleanOf = url => /\/[0-9a-f-]{36}-g\.jpg$/.test(url || '') ? url.replace(/-g\.jpg$/, '.jpg') : null;
 $('stage').onpointerdown = e => {
   if (!crop) return; e.preventDefault(); $('stage').setPointerCapture(e.pointerId);
   const rect = $('canvas').getBoundingClientRect(), at = ev => [Math.min(1, Math.max(0, (ev.clientX - rect.left) / rect.width)), Math.min(1, Math.max(0, (ev.clientY - rect.top) / rect.height))];
@@ -117,16 +133,16 @@ $('crop-use').onclick = async () => {
   const put = texts.filter(i => i.text.trim()).map(i => ({ text: i.text, x: i.x, y: i.y, size: i.size, color: i.color, px: textSize(i) * cv.width })), m = put.length ? Math.max(1, 900 / Math.max(w, t)) : 1;   // small photos are enlarged so the text stays sharp
   const out = document.createElement('canvas'); out.width = Math.round(w * m); out.height = Math.round(t * m); const g = out.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(cv, x, y, w, t, 0, 0, out.width, out.height);
   g.textAlign = 'center'; g.textBaseline = 'middle'; for (const i of put) { g.font = '700 ' + i.px * m + 'px ' + FONT; g.fillStyle = i.color; g.fillText(i.text, (i.x * cv.width - x) * m, (i.y * cv.height - y) * m); }
-  $('crop').close();
+  const gen = $('crop-gen').checked; $('crop').close();
   const blob = await new Promise(r => out.toBlob(r, 'image/png'));
-  if (q.q) { const k = q.q; if (!k.card?.isConnected) return; await quickPhoto(k, blob); if (k.mine) k.edit = { url: k.mine, file: q.file, crop: { x: q.x, y: q.y, r: q.r, b: q.b }, texts: put }; return; }
+  if (q.q) { const k = q.q; if (!k.card?.isConnected) return; await quickPhoto(k, blob, gen); if (k.mine) k.edit = { url: k.mine, file: q.file, crop: { x: q.x, y: q.y, r: q.r, b: q.b }, texts: put, gen }; return; }
   if (product?.id !== q.id) return;
-  const before = $('photo').dataset.url; await addPhoto(blob); if (product?.id === q.id && $('photo').dataset.url !== before) lastEdit = { id: q.id, url: $('photo').dataset.url, file: q.file, crop: { x: q.x, y: q.y, r: q.r, b: q.b }, texts: put };
+  const before = $('photo').dataset.url; await addPhoto(blob, gen); if (product?.id === q.id && $('photo').dataset.url !== before) lastEdit = { id: q.id, url: $('photo').dataset.url, file: q.file, crop: { x: q.x, y: q.y, r: q.r, b: q.b }, texts: put, gen };
 };
 $('recrop').onclick = async () => {
   if (busy || !product) return;
   if (lastEdit && lastEdit.id === product.id && lastEdit.url === $('photo').dataset.url) return openCrop(lastEdit.file, lastEdit);   // start from the original, so text can still be moved or removed
-  const url = $('photo').dataset.url, id = product.id, b = $('recrop'); $('err').textContent = ''; busy = true; buttons(); b.textContent = 'Opening...';
+  const shown = $('photo').dataset.url, url = cleanOf(shown) || shown, gen = !!cleanOf(shown), id = product.id, b = $('recrop'); $('err').textContent = ''; busy = true; buttons(); b.textContent = 'Opening...';
   let blob = null, why = null;
   try {
     if (url.startsWith(URL_)) { const r = await fetch(url, { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Fail('The photo did not open. Try again.'); blob = await r.blob(); }
@@ -134,7 +150,7 @@ $('recrop').onclick = async () => {
   } catch (e) { why = e; }
   busy = false; b.textContent = 'Edit'; buttons();
   if (why) { if (session) $('err').textContent = why.message + ' You can also take a screenshot of it (Windows + Shift + S) and press Ctrl+V here.'; }
-  else if (product?.id === id) openCrop(blob);
+  else if (product?.id === id) openCrop(blob, null, undefined, gen);
 };
 
 async function shrink(file) {
@@ -145,16 +161,14 @@ async function shrink(file) {
   const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .88)); if (!blob) throw new Fail('The photo could not be read. Try another one.'); return blob;
 }
 // Shrinks the photo, then saves it under this product. The database refuses it if someone else has the product open.
-async function addPhoto(file) {
+async function addPhoto(file, gen) {
   if (!file || busy || !product) return;
   const p = product; busy = true; buttons(); $('err').textContent = ''; const before = $('photo-msg').textContent; $('photo-msg').textContent = 'Adding the photo...';
   try {
-    const blob = await shrink(file);
     if (!await rpc('keep_lock', { p_id: p.id })) throw new Fail('This product was released to someone else');
     lastKeep = Date.now();
-    const path = p.id + '/' + crypto.randomUUID() + '.jpg';
-    await api('/storage/v1/object/product-photos/' + path, { method: 'POST', body: blob, headers: { 'Content-Type': 'image/jpeg', 'cache-control': 'max-age=31536000' }, slow: true });
-    busy = false; source = null; $('image').value = ''; setPhoto(URL_ + '/storage/v1/object/public/product-photos/' + path);
+    const url = await savePhoto(p.id, file, gen);
+    busy = false; source = null; $('image').value = ''; setPhoto(url);
     const l = $('label'); l.className = 'confirmed'; l.textContent = 'Your photo';
   } catch (e) {
     busy = false; buttons(); $('photo-msg').textContent = before;
@@ -369,10 +383,10 @@ function quickCard(q) {
   ed.type = 'button'; ed.className = 'q-g q-ed'; ed.textContent = 'Edit'; ed.title = 'Crop the photo or add text';
   ed.onclick = async () => {
     if (q.adding || quickBusy || !q.image) return; if (q.edit && q.edit.url === q.image) return openCrop(q.edit.file, q.edit, q);
-    ed.disabled = true; ed.textContent = 'Opening...'; $('q-err').textContent = ''; let blob = null;
-    try { if (q.image.startsWith(URL_)) { const r = await fetch(q.image, { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Fail('The photo did not open. Try again.'); blob = await r.blob(); } else blob = await api('/functions/v1/photo', { method: 'POST', body: JSON.stringify({ url: q.image }), slow: true, blob: true }); }
+    ed.disabled = true; ed.textContent = 'Opening...'; $('q-err').textContent = ''; let blob = null; const src = cleanOf(q.image) || q.image, gen = !!cleanOf(q.image);
+    try { if (src.startsWith(URL_)) { const r = await fetch(src, { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Fail('The photo did not open. Try again.'); blob = await r.blob(); } else blob = await api('/functions/v1/photo', { method: 'POST', body: JSON.stringify({ url: src }), slow: true, blob: true }); }
     catch (e) { $('q-err').textContent = e.message + ' You can also take a screenshot of it (Windows + Shift + S), click the name and press Ctrl+V.'; }
-    ed.disabled = false; ed.textContent = 'Edit'; if (blob && card.isConnected) openCrop(blob, null, q);
+    ed.disabled = false; ed.textContent = 'Edit'; if (blob && card.isConnected) openCrop(blob, null, q, gen);
   };
   q.card = card; q.mark = mark; q.pic = pic; q.im = im; im.alt = '';
   q.show = () => { pic.replaceChildren(); pic.disabled = false; if (q.adding) { pic.textContent = 'Adding...'; return; } ed.hidden = !q.image; fb.hidden = !!q.image; if (q.image) { im.src = q.image; pic.append(im); pic.title = 'Click for a bigger photo. To change it, click the name and press Ctrl+V'; } else { pic.textContent = q.err ? 'Not added: ' + q.err : quickTarget === q ? 'Now press Ctrl+V' : 'No photo yet: click, then Ctrl+V'; pic.title = ''; } card.classList.toggle('target', quickTarget === q); };
@@ -507,12 +521,10 @@ $('name').oninput = buttons; $('image').onchange = () => setPhoto($('image').val
 for (const t of TABS) $('tab-' + t).onclick = () => tab(t); $('brand').onclick = () => { if (session) tab('home'); };
 $('add').onclick = () => $('file').click(); $('file').onchange = () => { openCrop($('file').files[0]); $('file').value = ''; };
 // Quick check: a pasted photo goes to the card that was clicked (or whose name is being typed).
-async function quickPhoto(q, file) {
+async function quickPhoto(q, file, gen) {
   if (!q || q.adding || quickBusy) { if (q) toast('Wait a moment, then press Ctrl+V again.'); return; } q.err = ''; q.adding = true; q.show(); quickButton(); $('q-err').textContent = '';
   try {
-    const blob = await shrink(file), path = q.id + '/' + crypto.randomUUID() + '.jpg';
-    await api('/storage/v1/object/product-photos/' + path, { method: 'POST', body: blob, headers: { 'Content-Type': 'image/jpeg', 'cache-control': 'max-age=31536000' }, slow: true });
-    const url = URL_ + '/storage/v1/object/public/product-photos/' + path;
+    const url = await savePhoto(q.id, file, gen);
     if (!await rpc('quick_photo', { p_id: q.id, p_url: url })) throw new Fail('This product was released to someone else. Press Check again for new ones.');   // saved at once, so a refresh keeps it
     q.image = q.mine = url; if (q.why === 'Photo missing') q.mark(false);
   } catch (e) { q.err = (e.status === 403 || /row-level|policy/i.test(e.message)) ? 'This product was released to someone else. Press Check again for new ones.' : e.message; $('q-err').textContent = q.err; toast('Photo not added: ' + q.err); }

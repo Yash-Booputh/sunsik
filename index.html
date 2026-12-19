@@ -10,7 +10,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23f26b6e'/%3E%3Cpath d='M9 17l5 5 9-12' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=44">
+<link rel="stylesheet" href="style.css?v=45">
 </head>
 <body>
 <header>
@@ -159,13 +159,14 @@
 </main>
 <dialog id="crop" aria-labelledby="crop-title">
   <h2 id="crop-title">Edit photo</h2><p>Drag on the photo to crop it. Type below to add text, then drag the text where you want it.</p>
-  <div id="stage"><canvas id="canvas"></canvas><div id="box"><i data-h="nw"></i><i data-h="n"></i><i data-h="ne"></i><i data-h="e"></i><i data-h="se"></i><i data-h="s"></i><i data-h="sw"></i><i data-h="w"></i></div></div>
+  <div id="stage"><canvas id="canvas"></canvas><div id="box"><b id="box-gen" hidden>GENERAL IMAGE</b><i data-h="nw"></i><i data-h="n"></i><i data-h="ne"></i><i data-h="e"></i><i data-h="se"></i><i data-h="s"></i><i data-h="sw"></i><i data-h="w"></i></div></div>
   <div id="tools">
   <div id="text-row"><input id="text" maxlength="60" placeholder="Type text for the photo" aria-label="Text for the photo" autocomplete="off"><button id="text-more" disabled>Add another</button></div>
   <div id="text-tools" hidden>
     <div id="dots" role="group" aria-label="Text colour"><button data-c="#000000" aria-label="Black" title="Black"></button><button data-c="#ffffff" aria-label="White" title="White"></button><button data-c="#d62828" aria-label="Red" title="Red"></button><button data-c="#ffd60a" aria-label="Yellow" title="Yellow"></button><button data-c="#1d4ed8" aria-label="Blue" title="Blue"></button><button data-c="#15803d" aria-label="Green" title="Green"></button></div>
     <button id="text-less" aria-label="Smaller text">A−</button><button id="text-big" aria-label="Bigger text">A+</button><button id="text-del">Remove text</button>
   </div>
+  <label class="gen-pick"><input type="checkbox" id="crop-gen"> <span><b>General image</b> (not the exact product): adds the coral GENERAL IMAGE band under the photo. Untick it later in Edit to take it off.</span></label>
   <div class="bar"><button id="crop-use" class="primary">Use photo</button><button id="crop-all">Whole photo</button><button id="crop-no">Cancel</button></div>
   </div>
 </dialog>
@@ -197,6 +198,6 @@
   <div class="bar"><button class="primary">Save count</button><button type="button" id="c-close">Close</button></div></form>
 </dialog>
 <div id="toast" role="status" hidden><span id="toast-text"></span><button id="undo">Undo</button></div>
-<script src="app.js?v=44" type="module"></script>
+<script src="app.js?v=45" type="module"></script>
 </body>
 </html>
