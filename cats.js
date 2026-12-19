@@ -1,4 +1,4 @@
-// Categories (v40): our plan for Odoo's till buttons (pos.category) and product categories (product.category).
+// Categories (v40, v42 seamless updates): our plan for Odoo's till buttons (pos.category) and product categories (product.category).
 // Nothing here changes Odoo. The plan waits until it is uploaded, with Yash's OK. Every change is in History and can be undone.
 // Odoo 18: a till button has a name, a parent, an order and a colour (0-11), and a photo it shows at 128 px. A product category has a
 // name and a parent only (Odoo shows them A to Z, no photo). Odoo puts products without a product category in "All".
@@ -57,15 +57,25 @@ export function initCats(X) {
     rpc('cat_health', { p_kind: kind }).then(r => { S.health[kind] = r; if (kind === S.kind) badges(); }).catch(() => {});
   }
   // After a change: reload, and offer Undo when the newest change is ours.
-  async function done(msg, keepList) {
+  // soft: keep the page where it is and only update what changed (counts, the tree, the moved rows). A soft value {pairs: [[product, category]]} slides the moved rows out of the list.
+  async function done(msg, soft) {
     try { await load(); } catch (e) { fail(e); }
-    render();
+    soft ? refreshSoft(soft) : render();
     let v = null; try { v = await rpc('cat_version'); } catch { /* only for Undo */ }
     if (v) S.last = v.id;
     toast(msg, v && v.by === me() ? () => undo(v.id) : null);
   }
-  async function undo(id) { try { const what = await rpc('cat_undo', { p_log: id }); await load(); render(); toast('Undone: ' + what); } catch (e) { fail(e); try { await load(); render(); } catch { /* */ } } }
-  const call = async (name, args, msg, keepList) => { if (S.busy) return false; S.busy = true; try { await rpc(name, args); await done(msg, keepList); return true; } catch (e) { fail(e); try { await load(); render(); } catch { /* */ } return false; } finally { S.busy = false; } };
+  async function undo(id) { try { const what = await rpc('cat_undo', { p_log: id }); await load(); refreshSoft(true); toast('Undone: ' + what); } catch (e) { fail(e); try { await load(); refreshSoft(true); } catch { /* */ } } }
+  const call = async (name, args, msg, soft) => {
+    if (S.busy) return false; S.busy = true;
+    if (soft === true && name === 'cat_assign_set') soft = { pairs: args.p_ids.map(i => [i, args.p_node]) };
+    try { await rpc(name, args); await done(msg, soft); return true; } catch (e) { fail(e); try { await load(); soft ? refreshSoft(true) : render(); } catch { /* */ } return false; } finally { S.busy = false; } };
+  function refreshSoft(x) {
+    const sel = S.sel[S.kind];
+    if (!D() || (typeof sel === 'number' && !I().by.has(sel)) || !S.list?.box?.isConnected) return render();
+    badges(); special(); tree(); S.head?.();
+    if (x?.pairs) S.list.applied(x.pairs); else if (!S.list.picked.size) S.list.reload(true);
+  }
 
   // ---------- page frame ----------
   const root = $('cats');
@@ -145,7 +155,9 @@ export function initCats(X) {
       out.push(it); if (open) n.kids.forEach(add);
     };
     list.forEach(add);
+    const keepTop = $('c-tree').scrollTop; S.afterTree = () => { $('c-tree').scrollTop = keepTop; };
     fill($('c-tree'), ...(out.length ? out : [h('p', { class: 'soft c-empty', text: q ? 'No category has \u201c' + S.q + '\u201d in its name.' : 'No categories yet. Press New to make the first one.' })]));
+    S.afterTree();
   }
 
   // ---------- drag and drop: categories onto categories, products onto categories ----------
@@ -169,7 +181,7 @@ export function initCats(X) {
     it.ondragleave = () => it.classList.remove('drop-in', 'drop-before', 'drop-after');
     it.ondrop = async e => {
       e.preventDefault(); const z = [...it.classList].find(c => c.startsWith('drop-'))?.slice(5); clearDrop(); const dd = drag; drag = null; $('c-drop-top').hidden = true; if (!z || !dd) return;
-      if (dd.products) { const node = isNone ? null : n.id; await call('cat_assign_set', { p_kind: S.kind, p_ids: dd.products, p_node: node }, (dd.products.length === 1 ? '1 product' : dd.products.length + ' products') + (node ? ' put in ' + n.name : ' taken out (not sorted)'), false); return; }
+      if (dd.products) { const node = isNone ? null : n.id; await call('cat_assign_set', { p_kind: S.kind, p_ids: dd.products, p_node: node }, (dd.products.length === 1 ? '1 product' : dd.products.length + ' products') + (node ? ' put in ' + n.name : ' taken out (not sorted)'), true); return; }
       await moveNode(dd.node, z === 'in' ? n.id : n.parent ?? null, z === 'in' ? null : { target: n, after: z === 'after' });
     };
   }
@@ -193,11 +205,12 @@ export function initCats(X) {
 
   // ---------- right side ----------
   function main() {
-    const sel = S.sel[S.kind], m = $('c-main');
-    if (sel === 'none' || sel === 'all') return fill(m, specialMain(sel));
-    if (sel === 'onone') return fill(m, odooNoneMain());
-    if (typeof sel === 'string' && sel.startsWith('o')) { const o = I().oby.get(+sel.slice(1)); if (o) return fill(m, odooMain(o)); }
-    if (typeof sel === 'number') { const n = I().by.get(sel); if (n) return fill(m, nodeMain(n)); }
+    const sel = S.sel[S.kind], m = $('c-main'); S.head = null;
+    const back = () => btn('\u2190 Back to ' + (odooView() ? 'Odoo now: ' : '') + KIND[S.kind].name, () => select(null), 'c-back');
+    if (sel === 'none' || sel === 'all') return fill(m, back(), specialMain(sel));
+    if (sel === 'onone') return fill(m, back(), odooNoneMain());
+    if (typeof sel === 'string' && sel.startsWith('o')) { const o = I().oby.get(+sel.slice(1)); if (o) return fill(m, back(), odooMain(o)); }
+    if (typeof sel === 'number') { const n = I().by.get(sel); if (n) return fill(m, back(), nodeMain(n)); }
     fill(m, overview());
   }
   function overview() {
@@ -225,31 +238,36 @@ export function initCats(X) {
     const x = I(), st = status(n), k = KIND[S.kind], d = D();
     const chain = []; let p = x.by.get(n.parent); while (p) { chain.unshift(p); p = x.by.get(p.parent); }
     const crumbs = h('p', { class: 'c-crumbs' }, btn(k.name, () => select(null), 'c-link'), ...chain.map(a => [' \u203a ', btn(a.name, () => select(a.id), 'c-link')]));
-    const photo = S.kind === 'pos' ? h('button', { type: 'button', class: 'c-photo', title: n.image ? 'Change the photo' : 'Add a photo', onclick: () => photoDlg(n) }, n.image ? h('img', { src: n.image, alt: 'Photo of ' + n.name, class: 'no-zoom' }) : h('span', { text: 'Add photo' })) : null;
-    const facts = h('p', { class: 'c-facts' }, h('b', { text: num(n.total) + (n.total === 1 ? ' product' : ' products') }),
-      n.kids.length ? ' (' + num(n.n) + ' here, ' + num(n.total - n.n) + ' in sub-categories)' : '', ' \u00b7 ', h('b', { text: num(n.soldAll) }), ' sold in 12 months');
+    const photo = S.kind === 'pos' ? h('button', { type: 'button', class: 'c-photo', title: n.image ? 'Change the photo' : 'Add a photo', onclick: () => photoDlg(cur()) }, n.image ? h('img', { src: n.image, alt: 'Photo of ' + n.name, class: 'no-zoom' }) : h('span', { text: 'Add photo' })) : null;
+    const cur = () => I().by.get(n.id) || n;   // the newest copy: other changes may have happened since this was drawn
+    const mkFacts = c => h('p', { class: 'c-facts' }, h('b', { text: num(c.total) + (c.total === 1 ? ' product' : ' products') }),
+      c.kids.length ? ' (' + num(c.n) + ' here, ' + num(c.total - c.n) + ' in sub-categories)' : '', ' \u00b7 ', h('b', { text: num(c.soldAll) }), ' sold in 12 months');
+    const mkKids = c => h('div', { class: 'c-row c-kids', hidden: !c.kids.length }, h('span', { class: 'c-label', text: 'Sub-categories' }), ...c.kids.map(k => btn([k.name + ' ', h('b', { text: num(k.total) })], () => select(k.id), 'chipbtn')));
+    const pickColour = c => call('cat_save', { p_kind: S.kind, p_id: n.id, p_ver: cur().ver, p: { color: c } }, 'Colour changed', true);
+    let facts = mkFacts(n), kids = mkKids(n), dotsBox = S.kind === 'pos' ? dots(n.color, pickColour) : null;
     const odoo = h('p', { class: 'c-odoo soft small' }, n.odoo == null ? 'New, made here' + (n.by ? ' by ' + who(n.by) : '') + '. Not in Odoo yet.' : st ? st[1] + '. Odoo changes when the plan is uploaded.' : 'Same as in Odoo.');
     const acts = h('div', { class: 'c-btns' },
-      btn('Rename', () => nameDlg({ node: n })), btn('Add sub-category', () => nameDlg({ parent: n }), '', { disabled: n.depth >= 3, title: n.depth >= 3 ? 'At most 3 levels' : null }),
-      btn('Move', () => moveDlg(n)), btn('Merge into\u2026', () => mergeDlg(n)), btn('Delete', () => deleteDlg(n), 'c-danger'));
-    const colour = S.kind === 'pos' ? h('div', { class: 'c-row' }, h('span', { class: 'c-label', text: 'Colour on the till' }), dots(n.color, c => call('cat_save', { p_kind: S.kind, p_id: n.id, p_ver: n.ver, p: { color: c } }, 'Colour changed', true))) : null;
-    const words = wordsBox(n);
-    const kids = n.kids.length ? h('div', { class: 'c-row c-kids' }, h('span', { class: 'c-label', text: 'Sub-categories' }), ...n.kids.map(c => btn([c.name + ' ', h('b', { text: num(c.total) })], () => select(c.id), 'chipbtn'))) : null;
+      btn('Rename', () => nameDlg({ node: cur() })), btn('Add sub-category', () => nameDlg({ parent: cur() }), '', { disabled: n.depth >= 3, title: n.depth >= 3 ? 'At most 3 levels' : null }),
+      btn('Move', () => moveDlg(cur())), btn('Merge into\u2026', () => mergeDlg(cur())), btn('Delete', () => deleteDlg(cur()), 'c-danger'));
+    const colour = dotsBox ? h('div', { class: 'c-row' }, h('span', { class: 'c-label', text: 'Colour on the till' }), dotsBox) : null;
+    const words = wordsBox(n, cur);
     const list = listBox({ sel: n.id, node: n });
+    S.head = () => { const c = cur(), f = mkFacts(c), k = mkKids(c); facts.replaceWith(f); facts = f; kids.replaceWith(k); kids = k;
+      if (dotsBox) { const d = dots(c.color, pickColour); dotsBox.replaceWith(d); dotsBox = d; } S.list?.setTabs?.(); };
     return h('div', { class: 'c-node' }, crumbs, h('div', { class: 'c-head' }, photo, h('div', { class: 'c-headtext' }, h('h2', { text: n.name }), facts, odoo)), acts, colour, kids, words, list.box);
   }
   function dots(now, pick) {
     return h('div', { class: 'c-dots', role: 'group', 'aria-label': 'Colour' }, ...COLORS.map(([c, name], i) => h('button', { type: 'button', class: 'c-dot', style: 'background:' + c, title: name, 'aria-label': name, 'aria-pressed': now === i, onclick: () => { if (now !== i) pick(i); } })));
   }
-  function wordsBox(n) {
+  function wordsBox(n, cur) {
     const inp = h('input', { type: 'text', value: n.words, maxlength: 400, placeholder: 'For example: pen, gel pen, ballpoint, -pencil', 'aria-label': 'Words that find its products', autocomplete: 'off', spellcheck: 'false' });
     const say = h('span', { class: 'soft small c-wsay' }), save = btn('Save words', null, 'primary', { disabled: true });
     let asked = 0;
-    const count = async () => { const mine = ++asked, w = inp.value.trim(); save.disabled = w === n.words.trim(); if (!w) { say.textContent = 'No words yet: type the words that are in the names of its products.'; return; }
+    const count = async () => { const mine = ++asked, w = inp.value.trim(); save.disabled = w === cur().words.trim(); if (!w) { say.textContent = 'No words yet: type the words that are in the names of its products.'; return; }
       say.textContent = 'Counting...'; try { const r = await rpc('cat_words_count', { p_kind: S.kind, p_node: n.id, p_words: w }); if (mine !== asked) return; say.textContent = num(r.all) + ' products have these words. ' + (r.new ? num(r.new) + ' are not in ' + n.name + ' yet (' + num(r.free) + ' not sorted at all).' : 'All of them are in it.'); } catch (e) { if (mine === asked) say.textContent = e.message; } };
     inp.oninput = () => { clearTimeout(count.t); count.t = setTimeout(count, 350); };
     inp.onkeydown = e => { if (e.key === 'Enter' && !save.disabled) save.click(); };
-    save.onclick = async () => { save.disabled = true; if (await call('cat_save', { p_kind: S.kind, p_id: n.id, p_ver: n.ver, p: { words: inp.value.trim() } }, 'Words saved. The products they find are under \u201cFound by its words\u201d.')) { const nn = I().by.get(n.id); if (nn) { S.list && (S.list.tab = 'match'); main(); } } else save.disabled = false; };
+    save.onclick = async () => { save.disabled = true; if (await call('cat_save', { p_kind: S.kind, p_id: n.id, p_ver: cur().ver, p: { words: inp.value.trim() } }, 'Words saved. The products they find are under \u201cFound by its words\u201d.', true)) { if (S.list?.box?.isConnected && I().by.has(n.id)) { S.list.tab = 'match'; S.list.picked.clear(); S.list.setTabs(); S.list.reload(); } } else save.disabled = false; };
     count();
     return h('div', { class: 'c-words' }, h('label', { class: 'c-label', text: 'Words that find its products' }), h('div', { class: 'c-wrow' }, inp, save), say,
       h('p', { class: 'soft small', text: 'Separate words with commas. Plurals are found too (pen finds pens). A word starting with \u2212 keeps products out (\u2212pencil). The words only suggest: nothing moves until you add the products.' }));
@@ -285,29 +303,46 @@ export function initCats(X) {
     const table = h('table', { class: 'b-table c-table' }, h('thead', {}, h('tr', {}, ro ? null : h('th', { class: 'c-ck' }, all), h('th', { text: 'Product' }), h('th', { class: 'num', text: 'Sold in 12 months' }), h('th', { class: 'num', text: 'Price' }))), body);
     const bulk = h('div', { class: 'c-bulk', hidden: true });
     const box = h('div', { class: 'c-list' }, tabs, h('div', { class: 'c-lfilters' }, q, sub), info, table, more, bulk);
-    L.box = box; L.reload = reload; S.list = L;
+    L.box = box; L.reload = reload; L.setTabs = () => setTabs(); S.list = L;
+    const cn = () => n ? I().by.get(n.id) || n : null;
     function setTabs() {
       if (!tabs) return;
       const t = (key, label) => h('button', { type: 'button', role: 'tab', 'aria-selected': L.tab === key, onclick: () => { if (L.tab !== key) { L.tab = key; L.picked.clear(); setTabs(); reload(); } } }, label);
-      fill(tabs, t('in', ['In it ', h('b', { text: num(n.total) })]), t('match', n.words.trim() ? ['Found by its words', h('b', { id: 'c-nmatch', text: '' })] : 'Found by its words'));
+      fill(tabs, t('in', ['In it ', h('b', { text: num(cn().total) })]), t('match', cn().words.trim() ? ['Found by its words', h('b', { id: 'c-nmatch', text: '' })] : 'Found by its words'));
     }
     const mode = () => n ? L.tab : cfg.mode;
-    async function fetchRows(more_) {
+    async function fetchRows(more_, quiet) {
       const mine = ++L.asked, from = more_ ? L.rows.length : 0;
-      if (!more_) { fill(body, h('tr', {}, h('td', { colspan: 4, class: 'soft', text: 'Loading...' }))); info.textContent = ''; }
-      if (n && L.tab === 'match' && !n.words.trim()) { fill(body, h('tr', {}, h('td', { colspan: 4, class: 'soft c-hint', text: 'Type the words that are in the names of its products above (for example pen, gel pen), press Save words, and the products they find show here, ready to add.' }))); more.hidden = true; return; }
+      if (!more_ && !quiet) { fill(body, h('tr', {}, h('td', { colspan: 4, class: 'soft', text: 'Loading...' }))); info.textContent = ''; }
+      if (n && L.tab === 'match' && !cn().words.trim()) { fill(body, h('tr', {}, h('td', { colspan: 4, class: 'soft c-hint', text: 'Type the words that are in the names of its products above (for example pen, gel pen), press Save words, and the products they find show here, ready to add.' }))); more.hidden = true; return; }
       try {
         const r = await rpc('cat_products', { p_kind: S.kind, p_mode: mode(), p_node: n ? n.id : cfg.odoo ?? null, p_sub: L.sub, p_q: L.q, p_sort: 'sold', p_from: from, p_limit: 50 });
         if (mine !== L.asked || !box.isConnected) return;
         L.count = r.count; L.rows = more_ ? [...L.rows, ...r.rows] : r.rows; if (!more_) L.picked.clear();
         const rows = r.rows.map(row);
         more_ ? body.append(...rows) : fill(body, ...(rows.length ? rows : [h('tr', {}, h('td', { colspan: 4, class: 'soft', text: L.q ? 'Nothing matches \u201c' + L.q + '\u201d.' : mode() === 'none' ? 'Every product is sorted. Well done.' : mode() === 'match' ? 'Every product these words find is already in it.' : 'No products here yet. Add them from Not sorted, from Found by its words, or drag them here.' }))]));
-        info.textContent = num(r.count) + (r.count === 1 ? ' product' : ' products') + (L.q ? ' match \u201c' + L.q + '\u201d' : '') + (mode() === 'match' ? ' have its words but are not in it' : '') + '. Best sellers first.';
-        const nm = $('c-nmatch'); if (nm && mode() === 'match') nm.textContent = ' ' + num(r.count);
+        say();
         more.hidden = L.rows.length >= r.count; all.checked = false; bar();
       } catch (e) { if (mine === L.asked) fill(body, h('tr', {}, h('td', { colspan: 4, class: 'error', text: e.message }))); }
     }
-    function reload() { L.from = 0; fetchRows(false); }
+    function say() {
+      info.textContent = num(L.count) + (L.count === 1 ? ' product' : ' products') + (L.q ? ' match \u201c' + L.q + '\u201d' : '') + (mode() === 'match' ? ' have its words but are not in it' : '') + '. Best sellers first.';
+      const nm = $('c-nmatch'); if (nm && mode() === 'match') nm.textContent = ' ' + num(L.count);
+    }
+    function reload(quiet) { L.from = 0; fetchRows(false, quiet); }
+    // After products were moved: rows that no longer belong here fade out, the others show their new category. The page does not jump.
+    L.applied = pairs => {
+      const m = mode(), inside = new Set(); if (n) { const walk = c => { inside.add(c.id); if (L.sub || m === 'match') c.kids.forEach(walk); }; walk(cn()); }
+      const stays = node => m === 'none' ? node == null : m === 'all' ? true : m === 'in' ? inside.has(node) : m === 'match' ? !inside.has(node) : true;
+      for (const [id, node] of pairs) {
+        L.picked.delete(id); const tr = [...body.children].find(t => +t.dataset.id === id), p = L.rows.find(r => r.id === id); if (!tr || !p) continue;
+        if (stays(node)) { p.node = node; p.path = node ? I().by.get(node)?.path || null : null; p.sug = null; tr.replaceWith(row(p)); }
+        else { L.rows = L.rows.filter(r => r.id !== id); L.count = Math.max(0, L.count - 1); tr.classList.add('c-gone'); setTimeout(() => tr.remove(), 260); }
+      }
+      all.checked = false; bar(); say(); more.hidden = L.rows.length >= L.count;
+      if (L.count > L.rows.length && L.rows.length < 15) setTimeout(() => fetchRows(true), 300);
+      else if (!L.count) setTimeout(() => fetchRows(false, true), 300);
+    };
     function row(p) {
       const ck = ro ? null : h('input', { type: 'checkbox', 'aria-label': 'Choose ' + p.name, checked: L.picked.has(p.id), onchange: e => { e.target.checked ? L.picked.add(p.id) : L.picked.delete(p.id); bar(); } });
       const where = [];
@@ -336,7 +371,7 @@ export function initCats(X) {
     async function useSugs(sugs) {
       if (S.busy) return; S.busy = true; const groups = new Map(); for (const r of sugs) { if (!groups.has(r.sug.node)) groups.set(r.sug.node, []); groups.get(r.sug.node).push(r.id); }
       let n_ = 0; try { for (const [node, ids] of groups) n_ += await rpc('cat_assign_set', { p_kind: S.kind, p_ids: ids, p_node: node }); } catch (e) { fail(e); }
-      S.busy = false; await done(n_ + ' products put where suggested' + (groups.size > 1 ? ' (' + groups.size + ' categories, each one is in History)' : ''), true);
+      S.busy = false; await done(n_ + ' products put where suggested' + (groups.size > 1 ? ' (' + groups.size + ' categories, each one is in History)' : ''), { pairs: [...groups].flatMap(([node, ids]) => ids.map(i => [i, node])) });
     }
     setTabs(); reload();
     return L;
@@ -514,7 +549,7 @@ export function initCats(X) {
   setInterval(async () => {
     if (root.hidden || document.hidden || document.querySelector('dialog[open]') || S.busy || drag) return;
     try { const v = await rpc('cat_version'); if (!v || v.id === S.last) return; const other = v.by && v.by !== me(); S.last = v.id;
-      await load(); render(true); if (other && v.kind === S.kind) toast(who(v.by) + ': ' + v.what); }
+      await load(); refreshSoft(null); if (other && v.kind === S.kind) toast(who(v.by) + ': ' + v.what); }
     catch { /* try again later */ }
   }, 20000);
 
@@ -530,5 +565,7 @@ export function initCats(X) {
           try { await load(kind); if (!root.hidden) render(true); } catch { /* shown next time */ } }, 'c-mini')); };
     box.append(h('p', { class: 'i-cathead', text: 'Categories (our plan, not in Odoo yet)' }), line('pos'), line('product'));
   }
-  return { show, card };
+  // From Home: open a kind, and optionally a list (none = Not sorted yet).
+  function go(kind, sel) { S.kind = kind; sessionStorage.setItem('sunsik-ck', kind); S.view = 'plan'; S.sel[kind] = sel; }
+  return { show, card, go };
 }

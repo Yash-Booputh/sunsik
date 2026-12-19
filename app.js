@@ -1,5 +1,5 @@
-import { details, missing, label, barcodeKind } from './details.js?v=41';
-import { initCats } from './cats.js?v=41';
+import { details, missing, label, barcodeKind } from './details.js?v=42';
+import { initCats } from './cats.js?v=42';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -551,7 +551,9 @@ const kindTag = k => el('span', KINDS[k]?.[0] || k, 'tag k-' + k);
 const hit = (node, go) => { node.tabIndex = 0; node.onclick = go; node.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; return node; };
 
 async function home() {
+  const csP = rpc('cat_summary').catch(() => null);
   let h; try { h = await rpc('home'); } catch (e) { $('h-sub').textContent = e.message; return; }
+  const cs = await csP;
   if ($('home').hidden) return;
   const k = h.kinds || {}, n = x => k[x] || 0, me = members[session?.user] || '', hr = new Date().getHours();
   $('h-hello').textContent = (hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + (me ? ', ' + me : '');
@@ -562,8 +564,10 @@ async function home() {
   $('h-names-sub').textContent = num(named) + ' of ' + num(job) + ' have a checked name. ' + (job - named ? num(job - named) + ' still to check.' : 'Nothing left to check.');
   $('h-photos').textContent = pct(n('done'), job); $('h-photos-bar').style.width = n('done') / job * 100 + '%';
   $('h-photos-sub').textContent = num(n('done')) + ' of ' + num(job) + ' are fully done. ' + num(n('photo')) + ' still need a photo, mostly bags and local books.';
-  const todo = [['Quick check', h.quick, () => tab('quick')], ['Not cleaned yet', left - h.quick, () => openBrowse({ kind: 'check', q: '' })], ['Duplicates to decide', h.dups, () => tab('dups')], ['Need a photo', n('photo'), () => openBrowse({ kind: 'photo', q: '' })], ['Rs 1, waiting for your OK', n('rs1'), () => { aGroup = 'rs1'; tab('archive'); }]].filter(t => t[1] > 0);
+  const todo = [['Quick check', h.quick, () => tab('quick')], ['Not cleaned yet', left - h.quick, () => openBrowse({ kind: 'check', q: '' })], ['Duplicates to decide', h.dups, () => tab('dups')], ['Need a photo', n('photo'), () => openBrowse({ kind: 'photo', q: '' })], ['Rs 1, waiting for your OK', n('rs1'), () => { aGroup = 'rs1'; tab('archive'); }],
+    ['Not sorted: till buttons', cs?.pos?.none || 0, () => { cats.go('pos', 'none'); tab('cats'); }], ['Not sorted: product categories', cs?.product?.none || 0, () => { cats.go('product', 'none'); tab('cats'); }]].filter(t => t[1] > 0);
   $('h-todo').replaceChildren(...(todo.length ? todo.map(([t, c, go]) => { const li = hit(el('li'), go); li.append(el('span', t), el('b', num(c))); return li; }) : [el('li', 'Nothing left to do. Well done.', 'soft')]));
+  catCard(cs);
   $('h-all-sub').textContent = num(h.odoo) + ' products in Odoo: ' + num(h.active) + ' active and ' + num(n('archived')) + ' archived. Click a group to see its products.';
   $('h-stack').replaceChildren(...ORDER.filter(x => n(x)).map(x => { const i = el('i', null, 'k-' + x); i.style.flexGrow = n(x); i.title = KINDS[x][0] + ': ' + num(n(x)); return i; }));
   $('h-kinds').replaceChildren(...ORDER.filter(x => n(x)).map(x => { const b = el('button', null, 'kindbtn'); b.type = 'button'; const t = el('span'); t.append(el('i', null, 'dot k-' + x), el('strong', KINDS[x][0]), el('small', KINDS[x][1])); b.append(t, el('b', num(n(x)))); b.onclick = () => openBrowse({ kind: x, q: '' }); return b; }));
@@ -578,6 +582,15 @@ async function home() {
   $('h-stock').replaceChildren(...prob.map(([g, t]) => { const li = hit(el('li', null, 'go row'), () => { sGroup = g; $('s-find').value = ''; tab('stock'); }); li.append(el('span', t), el('b', num(sg[g]))); return li; }), ...(h.counted ? [el('li', num(h.counted) + ' products counted by you so far', 'soft')] : []));
 }
 
+// Home: how far the categories are (our plan, not in Odoo yet).
+function catCard(cs) {
+  const box = $('h-cats'); box.hidden = !cs; if (!cs) return;
+  const line = (k, title) => { const s = cs[k], done = s.total - s.none, li = hit(el('div', null, 'h-catrow'), () => { cats.go(k, null); tab('cats'); }), bar = el('div', null, 'track'), i = el('i'); i.style.width = (s.total ? done / s.total * 100 : 0) + '%'; bar.append(i);
+    const t = el('div'); t.append(el('strong', title), el('small', s.groups + ' groups, ' + s.subs + ' sub-categories \u00b7 ' + (s.none ? num(s.none) + ' not sorted yet' : 'every product sorted')));
+    li.append(t, el('b', pct(done, s.total)), bar); return li; };
+  const last = [cs.pos?.last, cs.product?.last].filter(Boolean).sort((a, b) => b.at.localeCompare(a.at))[0];
+  box.replaceChildren(el('h3', 'Categories (our plan, not in Odoo yet)'), line('pos', 'Till buttons'), line('product', 'Product categories'), ...(last ? [el('p', 'Latest: ' + last.what + ' \u00b7 ' + who(last.by) + ' \u00b7 ' + ago(last.at), 'soft small')] : []));
+}
 let bKind = '', bRows = [], bAsked = 0;
 for (const [k, v] of Object.entries(SHOPS)) $('b-shop').append(new Option(v, k));
 function openBrowse(o = {}) { if ('kind' in o) bKind = o.kind; if ('q' in o) $('b-q').value = o.q; if ($('browse').hidden) tab('browse'); else browse(); }
