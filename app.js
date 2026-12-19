@@ -1,4 +1,5 @@
-import { details, missing, label, barcodeKind } from './details.js?v=39';
+import { details, missing, label, barcodeKind } from './details.js?v=40';
+import { initCats } from './cats.js?v=40';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -476,14 +477,14 @@ async function archiveList(more) {
   } catch (e) { if (mine === aAsked) $('a-list').replaceChildren(el('li', e.message, 'error')); }
 }
 $('a-more').onclick = () => archiveList(true); $('a-find').oninput = () => { clearTimeout(archiveList.t); archiveList.t = setTimeout(archiveList, 350); }; 
-const TABS = ['home', 'browse', 'review', 'quick', 'dups', 'skipped', 'stock', 'archive'], WORK = ['review', 'quick', 'dups', 'skipped'];
+const TABS = ['home', 'browse', 'cats', 'review', 'quick', 'dups', 'skipped', 'stock', 'archive'], WORK = ['review', 'quick', 'dups', 'skipped'];
 function tab(which) {
   if (!TABS.includes(which)) which = 'home'; sessionStorage.setItem('sunsik-at', which); if (which !== 'dups') fromReview = false; closeMenus();
   if (which !== 'quick' && quick.length) { quick = []; show('q-page', false); rpc('leave_quick').catch(() => {}); }
   for (const t of TABS) { show(t, t === which); t === which ? $('tab-' + t).setAttribute('aria-current', 'page') : $('tab-' + t).removeAttribute('aria-current'); }
   WORK.includes(which) ? $('work-btn').setAttribute('aria-current', 'page') : $('work-btn').removeAttribute('aria-current');
   scrollTo(0, 0); refreshCounts();
-  if (which === 'home') home(); else if (which === 'browse') browse(); else if (which === 'quick') nextQuick(); else if (which === 'dups') nextDup(); else if (which === 'skipped') skipped(); else if (which === 'stock') stockList(); else if (which === 'archive') archiveList(); else if (!product) next();
+  if (which === 'home') home(); else if (which === 'browse') browse(); else if (which === 'quick') nextQuick(); else if (which === 'dups') nextDup(); else if (which === 'skipped') skipped(); else if (which === 'stock') stockList(); else if (which === 'archive') archiveList(); else if (which === 'cats') cats.show(); else if (!product) next();
 }
 async function start() {
   show('login', !session); show('nav', !!session); show('search', !!session); for (const t of TABS) show(t, false); quick = []; product = dup = null;
@@ -623,6 +624,7 @@ async function openItem(id) {
     ...(pr.note || pr.quick_note || pr.archive_note ? [['Note', [pr.note, pr.quick_note, pr.archive_note].filter(Boolean).join(' · ')]] : []),
     ...(pr.locked ? [['Now', who(pr.locked_by) + ' has it open']] : [])]));
   const can = p.status && ['review', 'approved', 'needs_photo'].includes(p.status) && !pr.dup_of && p.kind !== 'copy';
+  cats.card(p.id, $('i-cats'));
   $('i-do').hidden = !can; $('i-do').textContent = p.status === 'review' ? 'Check it now' : p.status === 'needs_photo' ? 'Add a photo' : 'Change name or photo';
   $('i-do').onclick = () => { $('item').close(); openAgain(p.id); };
   $('i-count').hidden = p.kind === 'archived'; $('i-count').onclick = () => openCount({ id: p.id, name: p.name, old: p.old, barcode: p.barcode, price: p.price, stock: p.stock || {}, counted: p.counted, last: f.last });
@@ -671,4 +673,6 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && MENUS.some(([, m]) 
 // Login: show or hide the password.
 $('pw-eye').onclick = () => { const on = $('password').type === 'password'; $('password').type = on ? 'text' : 'password'; $('pw-eye').textContent = on ? 'Hide' : 'Show'; $('pw-eye').setAttribute('aria-pressed', on); $('password').focus(); };
 setInterval(() => { if (session && !document.hidden && !$('home').hidden && !document.querySelector('dialog[open]')) home(); }, 60000);
+// Categories: our plan for the till buttons and product categories (cats.js).
+const cats = initCats({ rpc, api, toast, num, money, pic, who, dt, me: () => session?.user, URL_, openItem, $ });
 start();
