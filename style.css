@@ -141,3 +141,4 @@ header{gap:14px}.brand{flex:none;min-height:40px;padding:0 4px;border:0;backgrou
 .b-table td:nth-child(5),.b-table td:nth-child(6){white-space:nowrap}
 .menu>button{display:inline-flex;align-items:center}
 #nav .me{justify-content:center;flex:none;height:36px;line-height:1}
+main img,dialog#item img{cursor:zoom-in}#found-list img,#copies img{cursor:pointer}#zoom img{width:min(84vw,calc(100dvh - 190px));height:min(84vw,calc(100dvh - 190px));max-height:none;object-fit:contain}#zoom-msg{margin:8px 0 0;text-align:center;font-weight:600;min-height:1.2em}

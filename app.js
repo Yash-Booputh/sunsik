@@ -1,4 +1,4 @@
-import { details, missing, label, barcodeKind } from './details.js?v=38';
+import { details, missing, label, barcodeKind } from './details.js?v=39';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -376,7 +376,7 @@ function quickCard(q) {
   q.card = card; q.mark = mark; q.pic = pic; q.im = im; im.alt = '';
   q.show = () => { pic.replaceChildren(); pic.disabled = false; if (q.adding) { pic.textContent = 'Adding...'; return; } ed.hidden = !q.image; fb.hidden = !!q.image; if (q.image) { im.src = q.image; pic.append(im); pic.title = 'Click for a bigger photo. To change it, click the name and press Ctrl+V'; } else { pic.textContent = q.err ? 'Not added: ' + q.err : quickTarget === q ? 'Now press Ctrl+V' : 'No photo yet: click, then Ctrl+V'; pic.title = ''; } card.classList.toggle('target', quickTarget === q); };
   im.onerror = () => { if (card.isConnected && q.image) mark(true, 'Photo missing'); };
-  pic.onclick = () => { if (q.adding) return; if (q.image) { $('zoom-img').src = q.image; $('zoom').showModal(); return; } const was = quickTarget; quickTarget = q; was?.show?.(); q.show(); };
+  pic.onclick = () => { if (q.adding) return; if (q.image) { openZoom(q.image, q.name || ''); return; } const was = quickTarget; quickTarget = q; was?.show?.(); q.show(); };
   name.onfocus = () => { if (quickTarget !== q) { const was = quickTarget; quickTarget = q; was?.show?.(); q.show(); } };
   const aim = () => { if (quickTarget !== q) { const was = quickTarget; quickTarget = q; was?.show?.(); q.show(); } }; gl.addEventListener('click', aim); ai.addEventListener('click', aim); fb.addEventListener('click', aim);   // the card you searched for stays marked, so Ctrl+V on return goes to it
   q.show();
@@ -400,6 +400,13 @@ $('q-ok').onclick = async () => {
   } catch (e) { quickBusy = false; quickButton(); $('q-err').textContent = e.status === 0 ? e.message + ' Press the button again, nothing is saved twice.' : e.message; }
 };
 $('q-again').onclick = nextQuick; $('q-review').onclick = () => tab('review'); $('zoom-close').onclick = () => $('zoom').close();
+// Any photo on any page: click opens it big, with Copy photo and Download (photo choices in Review and Duplicates keep their own click)
+function openZoom(url, name) { const z = $('zoom'); $('zoom-img').src = url; z.dataset.url = url; z.dataset.name = name || ''; $('zoom-msg').textContent = ''; if (!z.open) z.showModal(); }
+async function zoomBlob() { const url = $('zoom').dataset.url; try { const r = await fetch(url, { signal: AbortSignal.timeout(20000) }); if (r.ok) return await r.blob(); } catch {} return api('/functions/v1/photo', { method: 'POST', body: JSON.stringify({ url }), slow: true, blob: true }); }
+$('zoom-copy').onclick = async () => { const m = $('zoom-msg'); m.textContent = 'Copying...'; try { const bmp = await createImageBitmap(await zoomBlob()), cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height; cv.getContext('2d').drawImage(bmp, 0, 0); const png = await new Promise(r => cv.toBlob(r, 'image/png')); await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]); m.textContent = 'Copied. Paste it with Ctrl+V.'; } catch (e) { m.textContent = 'Could not copy this photo. Try Download.'; } };
+$('zoom-dl').onclick = async () => { const m = $('zoom-msg'); m.textContent = 'Downloading...'; try { const b = await zoomBlob(), ext = (b.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg').replace(/[^a-z]/g, ''), n = ($('zoom').dataset.name || 'sunsik-photo').replace(/[^\w .()-]+/g, ' ').trim().slice(0, 80) || 'sunsik-photo', a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = n + '.' + ext; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); m.textContent = 'Downloaded.'; } catch (e) { m.textContent = 'Could not download this photo.'; } };
+document.addEventListener('click', e => { const im = e.target.closest?.('img'); if (!im || !/^(https:|data:image)/.test(im.currentSrc || im.src || '') || $('zoom').open) return; if (im.closest('#zoom, #crop, #found-list, #copies, .no-zoom')) return;
+  e.preventDefault(); e.stopPropagation(); const box = im.closest('article, tr, li, .row, dialog, section'), name = (im.alt || box?.querySelector('h2, h3, strong, .name, #name, #i-name, textarea')?.value || box?.querySelector('h2, h3, strong, .name, #i-name')?.textContent || '').trim(); openZoom(im.currentSrc || im.src, name); }, true);
 // Stock: every product is in one group, so the groups add up. Counts typed here wait until Odoo may be changed.
 const SHOPS = { SIGTR: 'Indira Gandhi Rd', SQTRI: 'Anand Square', '9Mile': '9th Mille', '8Mile': '8th Mille', SSSWH: 'Warehouse' };
 const STOCK = [['minus', 'Below zero', 'Sold more than was ever entered, so deliveries were probably not entered. Count these, best sellers first.'],
