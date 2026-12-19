@@ -1,4 +1,4 @@
-import { details, missing, label, barcodeKind } from './details.js?v=37';
+import { details, missing, label, barcodeKind } from './details.js?v=38';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -529,9 +529,9 @@ const KINDS = {
   check: ['To check', 'Waiting in Quick check or Review'],
   rs1: ['Rs 1, never sold', 'Waiting for your OK to archive'],
   copy: ['Duplicate copy', 'You kept another copy, so this one will be archived'],
-  unused: ['Not used, no stock', 'No sale in 12 months and no stock. Archive them after your OK'],
-  shelf: ['Not selling, stock shown', 'No sale in 12 months, but Odoo shows stock. Look on the shelf first'],
-  waiting: ['Not in our list yet', 'New products, services like printing, or copies waiting for a duplicate decision'],
+  unused: ['Not used, no stock', 'No sale in 12 months and no stock. Still to clean, and suggested for archive'],
+  shelf: ['Not selling, stock shown', 'No sale in 12 months, but Odoo shows stock. Still to clean'],
+  waiting: ['Waiting for a duplicate decision', 'They join the list when the duplicate is decided'],
   archived: ['Archived in Odoo', 'The shops no longer see these']
 }, ORDER = Object.keys(KINDS);
 const SHORT = { SIGTR: 'Indira', SQTRI: 'Anand', '9Mile': '9th', '8Mile': '8th', SSSWH: 'Store' };
@@ -547,14 +547,14 @@ async function home() {
   if ($('home').hidden) return;
   const k = h.kinds || {}, n = x => k[x] || 0, me = members[session?.user] || '', hr = new Date().getHours();
   $('h-hello').textContent = (hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + (me ? ', ' + me : '');
-  const job = n('done') + n('photo') + n('check'), named = n('done') + n('photo');
-  $('h-sub').textContent = 'Our job is the ' + num(job) + ' products the shops really use. All numbers here are live.';
+  const job = n('done') + n('photo') + n('check') + n('unused') + n('shelf'), named = n('done') + n('photo'), left = n('check') + n('unused') + n('shelf');
+  $('h-sub').textContent = 'Our job is every active product in Odoo: ' + num(job) + ' to clean. All numbers here are live.';
   $('h-data').textContent = 'Sales and stock from the Odoo backup of 18 Dec 2026';
   $('h-names').textContent = pct(named, job); $('h-names-bar').style.width = named / job * 100 + '%';
   $('h-names-sub').textContent = num(named) + ' of ' + num(job) + ' have a checked name. ' + (job - named ? num(job - named) + ' still to check.' : 'Nothing left to check.');
   $('h-photos').textContent = pct(n('done'), job); $('h-photos-bar').style.width = n('done') / job * 100 + '%';
   $('h-photos-sub').textContent = num(n('done')) + ' of ' + num(job) + ' are fully done. ' + num(n('photo')) + ' still need a photo, mostly bags and local books.';
-  const todo = [['Quick check', h.quick, () => tab('quick')], ['Review', n('check') - h.quick, () => tab('review')], ['Duplicates to decide', h.dups, () => tab('dups')], ['Need a photo', n('photo'), () => openBrowse({ kind: 'photo', q: '' })], ['Rs 1, waiting for your OK', n('rs1'), () => { aGroup = 'rs1'; tab('archive'); }]].filter(t => t[1] > 0);
+  const todo = [['Quick check', h.quick, () => tab('quick')], ['Not cleaned yet', left - h.quick, () => openBrowse({ kind: 'check', q: '' })], ['Duplicates to decide', h.dups, () => tab('dups')], ['Need a photo', n('photo'), () => openBrowse({ kind: 'photo', q: '' })], ['Rs 1, waiting for your OK', n('rs1'), () => { aGroup = 'rs1'; tab('archive'); }]].filter(t => t[1] > 0);
   $('h-todo').replaceChildren(...(todo.length ? todo.map(([t, c, go]) => { const li = hit(el('li'), go); li.append(el('span', t), el('b', num(c))); return li; }) : [el('li', 'Nothing left to do. Well done.', 'soft')]));
   $('h-all-sub').textContent = num(h.odoo) + ' products in Odoo: ' + num(h.active) + ' active and ' + num(n('archived')) + ' archived. Click a group to see its products.';
   $('h-stack').replaceChildren(...ORDER.filter(x => n(x)).map(x => { const i = el('i', null, 'k-' + x); i.style.flexGrow = n(x); i.title = KINDS[x][0] + ': ' + num(n(x)); return i; }));
