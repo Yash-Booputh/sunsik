@@ -201,3 +201,6 @@ main img,dialog#item img{cursor:zoom-in}#found-list img,#copies img{cursor:point
 /* GENERAL IMAGE band (v45): tick box in Edit photo, preview on the crop box */
 .gen-pick{display:flex;align-items:flex-start;gap:10px;margin:12px 0 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:14px;font-weight:400;color:var(--ink);cursor:pointer;line-height:1.4}.gen-pick input{flex:none;width:20px;height:20px;margin:1px 0 0;accent-color:#e8684a}.gen-pick b{color:#c8434a}
 #box-gen{position:absolute;left:0;right:0;bottom:0;padding:.35em 0;background:#e8684a;color:#fff;font-weight:800;text-align:center;letter-spacing:.02em;line-height:1;pointer-events:none}
+/* For Odoo (v46) */
+.y-pair{display:flex;align-items:center;gap:6px;flex:none}.y-pair img,.y-pair .noimg{width:48px;height:48px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px}.y-pair b{color:var(--soft);font-weight:600}.y-row{cursor:pointer;border-radius:8px}.y-row:hover{background:#fff}.y-row small{display:block;font-size:13.5px;color:var(--soft)}.y-row strong{display:block;font-weight:600}.y-row>img,.y-row>.noimg{flex:none;width:56px;height:56px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:8px}#nav #tab-sync .badge{background:#7d746c}
+.list .plain>span.y-pair{flex:none}

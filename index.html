@@ -10,7 +10,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23f26b6e'/%3E%3Cpath d='M9 17l5 5 9-12' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=45">
+<link rel="stylesheet" href="style.css?v=46">
 </head>
 <body>
 <header>
@@ -35,6 +35,7 @@
     </div>
     <button id="tab-stock" type="button">Stock</button>
     <button id="tab-archive" type="button">Archive</button>
+    <button id="tab-sync" type="button">For Odoo <span id="nsync" class="badge" hidden></span></button>
     <div class="menu">
       <button id="me-btn" class="me" type="button" aria-expanded="false" aria-controls="me-menu" aria-label="Account"></button>
       <div id="me-menu" class="menu-list right" hidden><p id="me-name"></p><button id="logout" type="button">Log out</button></div>
@@ -155,6 +156,13 @@
     <input id="a-find" type="search" placeholder="Find a product or barcode" aria-label="Find a product or barcode">
     <ul id="a-list" class="list"></ul><button id="a-more" hidden>Show more</button>
   </section>
+  <section id="sync" hidden>
+    <div class="b-head"><h2>Waiting for Odoo</h2></div>
+    <p class="soft">Everything changed here that Odoo does not have yet: approved names, new or edited photos, categories and stock counts. Nothing goes to Odoo by itself. Claude uploads it with Yash's OK, reads it back, and then it leaves this list.</p>
+    <div id="y-groups" class="groups" role="group" aria-label="Kind of change"></div>
+    <p id="y-help" class="soft"></p>
+    <ul id="y-list" class="list"></ul><button id="y-more" hidden>Show more</button>
+  </section>
   <section id="skipped" hidden><h2>Skipped by both of you</h2><p id="skipped-text"></p><ul id="skipped-list" class="list"></ul></section>
 </main>
 <dialog id="crop" aria-labelledby="crop-title">
@@ -198,6 +206,6 @@
   <div class="bar"><button class="primary">Save count</button><button type="button" id="c-close">Close</button></div></form>
 </dialog>
 <div id="toast" role="status" hidden><span id="toast-text"></span><button id="undo">Undo</button></div>
-<script src="app.js?v=45" type="module"></script>
+<script src="app.js?v=46" type="module"></script>
 </body>
 </html>

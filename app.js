@@ -1,5 +1,5 @@
-import { details, missing, label, barcodeKind } from './details.js?v=45';
-import { initCats } from './cats.js?v=45';
+import { details, missing, label, barcodeKind } from './details.js?v=46';
+import { initCats } from './cats.js?v=46';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -476,6 +476,38 @@ $('c-form').onsubmit = async e => {
   } catch (x) { $('c-err').textContent = x.message; } finally { b.disabled = false; }
 };
 $('c-close').onclick = () => $('count').close(); $('s-shop').onchange = () => stockList(); $('s-more').onclick = () => stockList(true); $('s-find').oninput = () => { clearTimeout(stockList.t); stockList.t = setTimeout(stockList, 350); };
+// For Odoo: what we changed that Odoo does not have yet (compared with public.odoo_state, which the upload updates).
+const SYNC = [['names', 'Names', 'Approved or edited names that differ from the name in Odoo now.'], ['photos', 'Photos', 'New or edited photos that are not in Odoo yet. Photos a worker put in Odoo are never replaced.'],
+  ['cats', 'Categories', 'Till buttons and product categories planned on the Categories page.'], ['stock', 'Stock counts', 'Counts saved on the Stock page. Before Odoo is changed, the sales made after the count are taken off.']];
+let yGroup = 'names', yRows = [], yAsked = 0, yCounts = {};
+const syncTotal = c => (c.names || 0) + (c.photos || 0) + (c.stock || 0);
+function syncBadge(c) { yCounts = c; const n = syncTotal(c); $('nsync').hidden = !n; $('nsync').textContent = num(n); }
+async function syncList(more) {
+  const mine = ++yAsked; if (!more) $('y-list').replaceChildren(el('li', 'Loading...', 'soft'));
+  try {
+    const r = await rpc('odoo_pending', { p_type: yGroup, p_from: more ? yRows.length : 0 }); if (mine !== yAsked) return;
+    const c = r.counts, cc = c.cats || {}, catN = (cc.pos?.structure || 0) + (cc.product?.structure || 0); syncBadge(c);
+    groups('y-groups', SYNC, yGroup, { names: c.names, photos: c.photos, stock: c.stock, cats: catN }, k => { yGroup = k; syncList(); }); $('y-help').textContent = SYNC.find(g => g[0] === yGroup)[2];
+    if (yGroup === 'cats') {
+      const line = (k, t) => { const li = hit(el('li', null, 'plain'), () => { cats.go(k, null); tab('cats'); }), s = el('span'); s.append(el('strong', t), el('small', num(cc[k]?.structure || 0) + ' changes to the categories themselves (new, renamed, recoloured, deleted) and ' + num(cc[k]?.products || 0) + ' products in another category than in Odoo. Click to open, then "For Odoo" there for the full list.')); li.append(s); return li; };
+      $('y-list').replaceChildren(line('pos', 'Till buttons'), line('product', 'Product categories')); show('y-more', false); return;
+    }
+    yRows = more ? [...yRows, ...r.rows] : r.rows; const rows = r.rows.map(syncRow);
+    more ? $('y-list').append(...rows) : $('y-list').replaceChildren(...(rows.length ? rows : [el('li', 'Nothing waiting here. Odoo has all of it.', 'soft')]));
+    show('y-more', yRows.length < (c[yGroup] || 0));
+  } catch (e) { if (mine === yAsked) $('y-list').replaceChildren(el('li', e.message, 'error')); }
+}
+function syncRow(p) {
+  const li = hit(el('li', null, 'plain y-row'), () => openItem(p.id)), t = el('span'), by = [p.by ? who(p.by) : '', p.at ? ago(p.at) : ''].filter(Boolean).join(', ');
+  if (yGroup === 'photos') { const pair = el('span', null, 'y-pair'); pair.append(pic(p.odoo_image), el('b', '\u2192'), pic(p.image)); li.append(pair); } else li.append(pic(p.image));
+  t.append(el('strong', p.name || ''));
+  if (yGroup === 'names') t.append(el('small', 'In Odoo now: ' + (p.odoo || 'unknown')));
+  if (yGroup === 'photos') t.append(el('small', (p.odoo_image ? 'Replaces the photo we put in Odoo' : 'Odoo has no photo for it yet') + (p.general ? ' \u00b7 general image' : '')));
+  if (yGroup === 'stock') t.append(el('small', (SHOPS[p.shop] || p.shop) + ': counted ' + whole(p.qty) + ', Odoo says ' + whole(p.odoo || 0)));
+  if (by) t.append(el('small', 'Changed by ' + by));
+  li.append(t); return li;
+}
+$('y-more').onclick = () => syncList(true);
 function archiveRow(p) {
   const li = el('li', null, 'plain'), t = el('span'), left = p.total ? 'Odoo still shows stock ' + whole(p.total) : '';
   t.append(el('strong', p.name), el('small', [p.kept ? 'Kept: ' + p.kept : '', p.on ? 'Last changed ' + when(p.on) : '', p.at ? (members[p.by] || 'Someone') + ', ' + ago(p.at) : '', p.last ? 'Last sold ' + when(p.last) : aGroup === 'odoo' ? '' : 'Never sold', p.barcode ? 'Barcode ' + p.barcode : 'No barcode', money(p.price)].filter(Boolean).join(' · ')));
@@ -491,14 +523,14 @@ async function archiveList(more) {
   } catch (e) { if (mine === aAsked) $('a-list').replaceChildren(el('li', e.message, 'error')); }
 }
 $('a-more').onclick = () => archiveList(true); $('a-find').oninput = () => { clearTimeout(archiveList.t); archiveList.t = setTimeout(archiveList, 350); }; 
-const TABS = ['home', 'browse', 'cats', 'review', 'quick', 'dups', 'skipped', 'stock', 'archive'], WORK = ['review', 'quick', 'dups', 'skipped'];
+const TABS = ['home', 'browse', 'cats', 'review', 'quick', 'dups', 'skipped', 'stock', 'archive', 'sync'], WORK = ['review', 'quick', 'dups', 'skipped'];
 function tab(which) {
   if (!TABS.includes(which)) which = 'home'; sessionStorage.setItem('sunsik-at', which); if (which !== 'dups') fromReview = false; closeMenus();
   if (which !== 'quick' && quick.length) { quick = []; show('q-page', false); rpc('leave_quick').catch(() => {}); }
   for (const t of TABS) { show(t, t === which); t === which ? $('tab-' + t).setAttribute('aria-current', 'page') : $('tab-' + t).removeAttribute('aria-current'); }
   WORK.includes(which) ? $('work-btn').setAttribute('aria-current', 'page') : $('work-btn').removeAttribute('aria-current');
   scrollTo(0, 0); refreshCounts();
-  if (which === 'home') home(); else if (which === 'browse') browse(); else if (which === 'quick') nextQuick(); else if (which === 'dups') nextDup(); else if (which === 'skipped') skipped(); else if (which === 'stock') stockList(); else if (which === 'archive') archiveList(); else if (which === 'cats') cats.show(); else if (!product) next();
+  if (which === 'home') home(); else if (which === 'browse') browse(); else if (which === 'quick') nextQuick(); else if (which === 'dups') nextDup(); else if (which === 'skipped') skipped(); else if (which === 'stock') stockList(); else if (which === 'archive') archiveList(); else if (which === 'cats') cats.show(); else if (which === 'sync') syncList(); else if (!product) next();
 }
 async function start() {
   show('login', !session); show('nav', !!session); show('search', !!session); for (const t of TABS) show(t, false); quick = []; product = dup = null;
@@ -563,9 +595,9 @@ const kindTag = k => el('span', KINDS[k]?.[0] || k, 'tag k-' + k);
 const hit = (node, go) => { node.tabIndex = 0; node.onclick = go; node.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; return node; };
 
 async function home() {
-  const csP = rpc('cat_summary').catch(() => null);
+  const csP = rpc('cat_summary').catch(() => null), ypP = rpc('odoo_pending', { p_type: 'none', p_from: 0 }).catch(() => null);
   let h; try { h = await rpc('home'); } catch (e) { $('h-sub').textContent = e.message; return; }
-  const cs = await csP;
+  const cs = await csP, yp = await ypP; if (yp) syncBadge(yp.counts);
   if ($('home').hidden) return;
   const k = h.kinds || {}, n = x => k[x] || 0, me = members[session?.user] || '', hr = new Date().getHours();
   $('h-hello').textContent = (hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + (me ? ', ' + me : '');
@@ -577,7 +609,7 @@ async function home() {
   $('h-photos').textContent = pct(n('done'), job); $('h-photos-bar').style.width = n('done') / job * 100 + '%';
   $('h-photos-sub').textContent = num(n('done')) + ' of ' + num(job) + ' are fully done. ' + num(n('photo')) + ' still need a photo, mostly bags and local books.';
   const todo = [['Quick check', h.quick, () => tab('quick')], ['Not cleaned yet', left - h.quick, () => openBrowse({ kind: 'check', q: '' })], ['Duplicates to decide', h.dups, () => tab('dups')], ['Need a photo', n('photo'), () => openBrowse({ kind: 'photo', q: '' })], ['Rs 1, waiting for your OK', n('rs1'), () => { aGroup = 'rs1'; tab('archive'); }],
-    ['Not sorted: till buttons', cs?.pos?.none || 0, () => { cats.go('pos', 'none'); tab('cats'); }], ['Not sorted: product categories', cs?.product?.none || 0, () => { cats.go('product', 'none'); tab('cats'); }]].filter(t => t[1] > 0);
+    ['Waiting for Odoo (names, photos, counts)', yp ? syncTotal(yp.counts) : 0, () => { yGroup = 'names'; tab('sync'); }], ['Not sorted: till buttons', cs?.pos?.none || 0, () => { cats.go('pos', 'none'); tab('cats'); }], ['Not sorted: product categories', cs?.product?.none || 0, () => { cats.go('product', 'none'); tab('cats'); }]].filter(t => t[1] > 0);
   $('h-todo').replaceChildren(...(todo.length ? todo.map(([t, c, go]) => { const li = hit(el('li'), go); li.append(el('span', t), el('b', num(c))); return li; }) : [el('li', 'Nothing left to do. Well done.', 'soft')]));
   catCard(cs);
   $('h-all-sub').textContent = num(h.odoo) + ' products in Odoo: ' + num(h.active) + ' active and ' + num(n('archived')) + ' archived. Click a group to see its products.';
