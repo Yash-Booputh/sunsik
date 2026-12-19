@@ -313,6 +313,7 @@ export function initCats(X) {
       const where = [];
       if (mode() === 'all' || mode() === 'match' || (mode() === 'in' && L.sub && n?.kids.length)) where.push(p.path ? 'In ' + p.path : 'Not sorted');
       if (!ro) where.push(KIND[S.kind].other + ': ' + (p.other || 'not sorted'));
+      if (mode() === 'none' && p.odoo) where.push('In Odoo now: ' + p.odoo);
       const sug = p.sug && !ro ? h('div', { class: 'c-sug' }, h('span', {}, 'Suggested: ', h('b', { text: p.sug.path }), h('small', { text: ' \u00b7 ' + p.sug.why })), btn('Put there', e => { e.stopPropagation(); call('cat_assign_set', { p_kind: S.kind, p_ids: [p.id], p_node: p.sug.node }, p.name + ' put in ' + p.sug.path, true); }, 'c-mini')) : null;
       const add = !ro && mode() === 'match' ? btn('Add', e => { e.stopPropagation(); call('cat_assign_set', { p_kind: S.kind, p_ids: [p.id], p_node: n.id }, p.name + ' added to ' + n.name, true); }, 'c-mini') : null;
       const name = h('div', { class: 'b-name' }, pic(p.image), h('span', {}, h('button', { type: 'button', class: 'c-pname', onclick: () => openItem(p.id), text: p.name }), where.length ? h('small', { text: where.join(' \u00b7 ') }) : null, sug), add);
