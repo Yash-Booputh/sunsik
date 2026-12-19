@@ -74,7 +74,7 @@ export function initCats(X) {
     const sel = S.sel[S.kind];
     if (!D() || (typeof sel === 'number' && !I().by.has(sel)) || !S.list?.box?.isConnected) return render();
     badges(); special(); tree(); S.head?.();
-    if (x?.pairs) S.list.applied(x.pairs); else if (!S.list.picked.size) S.list.reload(true);
+    if (x?.pairs) S.list.applied(x.pairs); else S.list.reload(true);
   }
 
   // ---------- page frame ----------
@@ -148,7 +148,7 @@ export function initCats(X) {
       if (q && !inHit && !keep(n)) return;
       const open = q ? hit(n) || n.kids.some(keep) || S.open[S.kind].has(n.id) : S.open[S.kind].has(n.id), key = odooView() ? 'o' + n.id : n.id, st = odooView() ? null : status(n);
       const tog = n.kids.length ? btn(open ? '\u25be' : '\u25b8', e => { e.stopPropagation(); S.open[S.kind][open ? 'delete' : 'add'](n.id); tree(); }, 'c-tog', { 'aria-label': (open ? 'Close ' : 'Open ') + n.name, tabindex: -1 }) : h('span', { class: 'c-tog' });
-      const it = h('div', { class: 'c-item' + (q && hit(n) ? ' c-hit' : ''), role: 'treeitem', tabindex: 0, 'aria-level': n.depth, 'aria-selected': sel === key, 'aria-expanded': n.kids.length ? String(open) : null, style: null, onclick: () => select(key),
+      const it = h('div', { class: 'c-item' + (q && hit(n) ? ' c-hit' : ''), role: 'treeitem', tabindex: 0, 'data-key': String(key), 'aria-level': n.depth, 'aria-selected': sel === key, 'aria-expanded': n.kids.length ? String(open) : null, style: null, onclick: () => select(key),
         onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(key); } else if (e.key === 'ArrowRight' && n.kids.length && !open) { S.open[S.kind].add(n.id); tree(); } else if (e.key === 'ArrowLeft' && open) { S.open[S.kind].delete(n.id); tree(); } } },
         tog, S.kind === 'pos' ? h('i', { class: 'c-sw', style: 'background:' + COLORS[n.color]?.[0], title: COLORS[n.color]?.[1] }) : null,
         n.image ? h('img', { class: 'c-th no-zoom', src: n.image, alt: '' }) : null,
@@ -158,7 +158,8 @@ export function initCats(X) {
       out.push(it); if (open) n.kids.forEach(k => add(k, inHit || (q && hit(n))));
     };
     list.forEach(n => add(n, false));
-    const keepTop = $('c-tree').scrollTop; S.afterTree = () => { $('c-tree').scrollTop = keepTop; };
+    const keepTop = $('c-tree').scrollTop, fk = $('c-tree').contains(document.activeElement) ? document.activeElement.dataset?.key : null;
+    S.afterTree = () => { $('c-tree').scrollTop = keepTop; if (fk) $('c-tree').querySelector('[data-key="' + fk + '"]')?.focus({ preventScroll: true }); };
     fill($('c-tree'), ...(out.length ? out : [h('p', { class: 'soft c-empty', text: q ? 'No category has \u201c' + S.q + '\u201d in its name.' : 'No categories yet. Press New to make the first one.' })]));
     S.afterTree(); moreHint();
   }
@@ -318,16 +319,22 @@ export function initCats(X) {
     }
     const mode = () => n ? L.tab : cfg.mode;
     async function fetchRows(more_, quiet) {
-      const mine = ++L.asked, from = more_ ? L.rows.length : 0;
+      const mine = ++L.asked, from = more_ ? L.rows.length : 0, limit = quiet && !more_ ? Math.min(200, Math.max(50, L.rows.length)) : 50;
+      let anchor = null, focus = null;
+      if (quiet && !more_) { anchor = [...body.children].filter(t => t.dataset.id && t.getBoundingClientRect().bottom > 80).slice(0, 12).map(t => ({ id: t.dataset.id, top: t.getBoundingClientRect().top }));
+        const a = document.activeElement; if (a && body.contains(a)) focus = { id: a.closest('tr')?.dataset.id, ck: a.matches('input') }; }
       if (!more_ && !quiet) { fill(body, h('tr', {}, h('td', { colspan: 4, class: 'soft', text: 'Loading...' }))); info.textContent = ''; }
       if (n && L.tab === 'match' && !cn().words.trim()) { fill(body, h('tr', {}, h('td', { colspan: 4, class: 'soft c-hint', text: 'Type the words that are in the names of its products above (for example pen, gel pen), press Save words, and the products they find show here, ready to add.' }))); more.hidden = true; return; }
       try {
-        const r = await rpc('cat_products', { p_kind: S.kind, p_mode: mode(), p_node: n ? n.id : cfg.odoo ?? null, p_sub: L.sub, p_q: L.q, p_sort: 'sold', p_from: from, p_limit: 50 });
+        const r = await rpc('cat_products', { p_kind: S.kind, p_mode: mode(), p_node: n ? n.id : cfg.odoo ?? null, p_sub: L.sub, p_q: L.q, p_sort: 'sold', p_from: from, p_limit: limit });
         if (mine !== L.asked || !box.isConnected) return;
-        L.count = r.count; L.rows = more_ ? [...L.rows, ...r.rows] : r.rows; if (!more_) L.picked.clear();
+        L.count = r.count; L.rows = more_ ? [...L.rows, ...r.rows] : r.rows;
+        if (!more_ && !quiet) L.picked.clear(); else if (quiet) { const here = new Set(r.rows.map(x => x.id)); for (const id of [...L.picked]) if (!here.has(id)) L.picked.delete(id); }
         const rows = r.rows.map(row);
         more_ ? body.append(...rows) : fill(body, ...(rows.length ? rows : [h('tr', {}, h('td', { colspan: 4, class: 'soft', text: L.q ? 'Nothing matches \u201c' + L.q + '\u201d.' : mode() === 'none' ? 'Every product is sorted. Well done.' : mode() === 'match' ? 'Every product these words find is already in it.' : 'No products here yet. Add them from Not sorted, from Found by its words, or drag them here.' }))]));
         say();
+        if (anchor?.length) { for (const a of anchor) { const tr = [...body.children].find(t => t.dataset.id === a.id); if (tr) { scrollBy(0, tr.getBoundingClientRect().top - a.top); break; } } }
+        if (focus?.id) { const tr = [...body.children].find(t => t.dataset.id === focus.id); (focus.ck ? tr?.querySelector('input') : tr?.querySelector('.c-pname'))?.focus({ preventScroll: true }); }
         more.hidden = L.rows.length >= r.count; all.checked = false; bar();
       } catch (e) { if (mine === L.asked) fill(body, h('tr', {}, h('td', { colspan: 4, class: 'error', text: e.message }))); }
     }
@@ -552,12 +559,18 @@ export function initCats(X) {
   }
 
   // Someone else changed something: refresh, keep what is open.
-  setInterval(async () => {
-    if (root.hidden || document.hidden || document.querySelector('dialog[open]') || S.busy || drag) return;
-    try { const v = await rpc('cat_version'); if (!v || v.id === S.last) return; const other = v.by && v.by !== me(); S.last = v.id;
-      await load(); refreshSoft(null); if (other && v.kind === S.kind) toast(who(v.by) + ': ' + v.what); }
-    catch { /* try again later */ }
-  }, 20000);
+  // Live: every 4 seconds a tiny check; when the other person changed something, only the changed parts are redrawn.
+  // Waits while a dialog is open, while dragging or while our own change is being saved, so nobody is disturbed.
+  async function live() {
+    if (S.polling || root.hidden || document.hidden || document.querySelector('dialog[open]') || S.busy || drag) return;
+    S.polling = true;
+    try { const v = await rpc('cat_version'); if (!v || v.id === S.last || S.busy || drag) return; const other = v.by && v.by !== me(); S.last = v.id;
+      await load(); if (S.busy || drag) return; refreshSoft(null); if (other && v.kind === S.kind && $('toast').hidden) toast(who(v.by) + ': ' + v.what); }
+    catch { /* try again in a moment */ } finally { S.polling = false; }
+  }
+  setInterval(live, 4000);
+  for (const d of [dlg, pickDlg]) d.addEventListener('close', () => setTimeout(live, 300));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) live(); });
 
   // The product card: its till button and product category in our plan, with Change.
   async function card(id, box) {
