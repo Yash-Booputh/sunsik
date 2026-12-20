@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=69';
-import { initCats } from './cats.js?v=69';
-import { till } from './till.js?v=69';
+import { details, missing, label, barcodeKind } from './details.js?v=70';
+import { initCats } from './cats.js?v=70';
+import { till } from './till.js?v=70';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -777,9 +777,10 @@ async function salesRefresh(force) {   // ask the service; it answers from our t
   if (!canMoney) return null; if (salesBusy) return salesBusy;
   salesBusy = api(SALES_FN, { method: 'POST', body: JSON.stringify({ force: !!force }), slow: true }).finally(() => { salesBusy = null; }); return salesBusy;
 }
-function vsLine(now, prev, label) { if (prev == null) return el('small', 'Nothing on ' + label, 'soft'); const d = prev ? Math.round((now - prev) / Math.abs(prev) * 100) : 0; const s = el('small', (d >= 0 ? '\u25b2 ' : '\u25bc ') + Math.abs(d) + '% vs ' + label + ' (' + rs(prev) + ')', d >= 0 ? 'up' : 'down'); return s; }
+function vsLine(now, prev, label) { if (vsLine.partial) return el('small', label[0].toUpperCase() + label.slice(1) + ': ' + (prev == null ? 'nothing' : rs(prev)) + ' all day', 'soft'); if (prev == null) return el('small', 'Nothing on ' + label, 'soft'); const d = prev ? Math.round((now - prev) / Math.abs(prev) * 100) : 0; const s = el('small', (d >= 0 ? '\u25b2 ' : '\u25bc ') + Math.abs(d) + '% vs ' + label + ' (' + rs(prev) + ')', d >= 0 ? 'up' : 'down'); return s; }
 // Money tiles: all shops, then each shop (with its till).
 function moneyTiles(box, s, tills, label, open) {
+  vsLine.partial = s.from === s.to && s.from === muDay();   // today is not over: no percentage, just last week's full day
   const all = { total: 0, orders: 0, refunds: 0, pay: {} }; for (const x of s.shops) { all.total += +x.total; all.orders += x.orders; all.refunds += x.refunds; for (const [k, v] of Object.entries(x.pay)) all.pay[k] = (all.pay[k] || 0) + +v; }
   const tile = (title, x, prev, till, big) => {
     const a = hit(el('article', null, 'd-tile' + (big ? ' big' : '')), () => open(x?.shop || null)), p = payOf(x?.pay), h = el('div', null, 'd-th');
