@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=54';
-import { initCats } from './cats.js?v=54';
-import { till } from './till.js?v=54';
+import { details, missing, label, barcodeKind } from './details.js?v=55';
+import { initCats } from './cats.js?v=55';
+import { till } from './till.js?v=55';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -527,13 +527,15 @@ async function archiveList(more) {
   } catch (e) { if (mine === aAsked) $('a-list').replaceChildren(el('li', e.message, 'error')); }
 }
 $('a-more').onclick = () => archiveList(true); $('a-find').oninput = () => { clearTimeout(archiveList.t); archiveList.t = setTimeout(archiveList, 350); }; 
+const NAV = { now: null, first: true }; // Chrome Back/Forward (see navPush at the end)
 const TABS = ['home', 'browse', 'cats', 'review', 'quick', 'dups', 'skipped', 'stock', 'archive', 'sync'], WORK = ['review', 'quick', 'dups', 'skipped'];
-function tab(which) {
+function tab(which, fromBack) {
   if (!TABS.includes(which)) which = 'home'; sessionStorage.setItem('sunsik-at', which); if (which !== 'dups') fromReview = false; closeMenus();
   if (which !== 'quick' && quick.length) { quick = []; show('q-page', false); rpc('leave_quick').catch(() => {}); }
   for (const t of TABS) { show(t, t === which); t === which ? $('tab-' + t).setAttribute('aria-current', 'page') : $('tab-' + t).removeAttribute('aria-current'); }
   WORK.includes(which) ? $('work-btn').setAttribute('aria-current', 'page') : $('work-btn').removeAttribute('aria-current');
   scrollTo(0, 0); refreshCounts();
+  if (!fromBack) navPush(which === 'cats' ? { tab: 'cats', ...cats.where() } : { tab: which });
   if (which === 'home') home(); else if (which === 'browse') browse(); else if (which === 'quick') nextQuick(); else if (which === 'dups') nextDup(); else if (which === 'skipped') skipped(); else if (which === 'stock') stockList(); else if (which === 'archive') archiveList(); else if (which === 'cats') cats.show(); else if (which === 'sync') syncList(); else if (!product) next();
 }
 async function start() {
@@ -735,7 +737,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && MENUS.some(([, m]) 
 $('pw-eye').onclick = () => { const on = $('password').type === 'password'; $('password').type = on ? 'text' : 'password'; $('pw-eye').textContent = on ? 'Hide' : 'Show'; $('pw-eye').setAttribute('aria-pressed', on); $('password').focus(); };
 setInterval(() => { if (session && !document.hidden && !$('home').hidden && !document.querySelector('dialog[open]')) home(); }, 60000);
 // Categories: our plan for the till buttons and product categories (cats.js).
-const cats = initCats({ rpc, api, toast, num, money, pic, who, dt, me: () => session?.user, URL_, openItem, $ });
+const cats = initCats({ nav: st => { if (sessionStorage.getItem('sunsik-at') === 'cats') navPush(st); }, rpc, api, toast, num, money, pic, who, dt, me: () => session?.user, URL_, openItem, $ });
 start();
 
 // Back to top: a round button in the bottom right corner, on every page, once the page is scrolled down.
@@ -748,3 +750,16 @@ start();
   let ticking = false;
   addEventListener('scroll', () => { if (ticking) return; ticking = true; requestAnimationFrame(() => { up.hidden = scrollY < 500; ticking = false; }); }, { passive: true });
 }
+
+// Chrome Back/Forward move between the pages of this site (tabs and open categories), instead of leaving it.
+function navPush(st) {
+  const key = JSON.stringify(st); if (NAV.now === key) return; NAV.now = key;
+  const url = location.pathname + location.search + '#' + st.tab + (st.tab === 'cats' && st.sel != null ? '/' + st.kind + '/' + st.sel : '');
+  NAV.first ? history.replaceState(st, '', url) : history.pushState(st, '', url); NAV.first = false;
+}
+addEventListener('popstate', e => {
+  const st = e.state; if (!st || !st.tab || !session) return;
+  NAV.now = JSON.stringify(st);
+  if (st.tab === 'cats') { if (sessionStorage.getItem('sunsik-at') === 'cats') cats.back(st.kind, st.sel); else { cats.go(st.kind, st.sel); tab('cats', true); } }
+  else tab(st.tab, true);
+});

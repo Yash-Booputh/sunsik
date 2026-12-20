@@ -142,9 +142,9 @@ export function initCats(X) {
     if (!tillDlg.open) tillDlg.showModal(); go(null);
   }
 
-  function setKind(k) { if (S.kind === k) return; S.kind = k; sessionStorage.setItem('sunsik-ck', k); show(); }
+  function setKind(k) { if (S.kind === k) return; S.kind = k; sessionStorage.setItem('sunsik-ck', k); show(); X.nav?.({ tab: 'cats', kind: k, sel: S.sel[k] ?? null }); }
   function setView(v) { S.view = v; S.sel[S.kind] = null; render(); }
-  function select(sel) { S.sel[S.kind] = sel; if (typeof sel === 'number') { let n = I().by.get(sel); while (n && (n = I().by.get(n.parent))) S.open[S.kind].add(n.id); } render(); $('c-main').scrollIntoView({ block: 'nearest' }); scrollTo({ top: 0 }); }
+  function select(sel) { S.sel[S.kind] = sel; if (typeof sel === 'number') { let n = I().by.get(sel); while (n && (n = I().by.get(n.parent))) S.open[S.kind].add(n.id); } render(); $('c-main').scrollIntoView({ block: 'nearest' }); scrollTo({ top: 0 }); X.nav?.({ tab: 'cats', kind: S.kind, sel }); }
   function badges() {
     const hl = S.health[S.kind], c = D() ? changes() : null;
     const issues = hl ? hl.same.length + hl.empty.length + hl.names.length + (hl.none ? 1 : 0) : 0;
@@ -751,5 +751,8 @@ export function initCats(X) {
   }
   // From Home: open a kind, and optionally a list (none = Not sorted yet).
   function go(kind, sel) { S.kind = kind; sessionStorage.setItem('sunsik-ck', kind); S.view = 'plan'; S.sel[kind] = sel; }
-  return { show, card, go };
+  // Chrome Back/Forward: open the category that was open then
+  function where() { return { kind: S.kind, sel: S.sel[S.kind] ?? null }; }
+  function back(kind, sel) { if (S.kind !== kind) { S.kind = kind; sessionStorage.setItem('sunsik-ck', kind); } S.view = 'plan'; S.sel[kind] = sel; if (D()) { render(); scrollTo({ top: 0 }); } else show(); }
+  return { show, card, go, where, back };
 }
