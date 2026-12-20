@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=57';
-import { initCats } from './cats.js?v=57';
-import { till } from './till.js?v=57';
+import { details, missing, label, barcodeKind } from './details.js?v=58';
+import { initCats } from './cats.js?v=58';
+import { till } from './till.js?v=58';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -110,6 +110,14 @@ async function savePhoto(id, file, gen) {
   try { const bmp = await createImageBitmap(blob), c = till(bmp, !!gen); bmp.close(); const t = await new Promise(r => c.toBlob(r, 'image/jpeg', .92)); if (t) await up(name + '-till.jpg', t); } catch { /* the upload to Odoo can still make it from the clean photo */ }
   if (!gen) return URL_ + '/storage/v1/object/public/product-photos/' + name + '.jpg';
   await up(name + '-g.jpg', await withBand(blob)); return URL_ + '/storage/v1/object/public/product-photos/' + name + '-g.jpg';
+}
+// A photo chosen by its link (Google photos, link box, Claude's picks) is saved in our storage with its till copy before it is approved (v58):
+// the site and Odoo never depend on another website. Pasted or added photos are already ours.
+const ours = url => !url || url.startsWith(URL_ + '/storage/');
+async function keepCopy(id, url) {
+  if (ours(url)) return url; let blob;
+  try { blob = await api('/functions/v1/photo', { method: 'POST', body: JSON.stringify({ url }), slow: true, blob: true }); } catch { throw new Fail('This photo cannot be saved from its website. Copy the photo itself (right click, Copy image) and paste it here.'); }
+  return savePhoto(id, blob, false);
 }
 const cleanOf = url => /\/[0-9a-f-]{36}-g\.jpg$/.test(url || '') ? url.replace(/-g\.jpg$/, '.jpg') : null;
 $('stage').onpointerdown = e => {
@@ -251,8 +259,10 @@ function problem(e) {
 async function decide(action, said) {
   if (busy || !product) return; busy = true; buttons(); $('err').textContent = '';
   const id = product.id;
-  const args = { p_id: id, p_action: action, p_name: $('name').value, p_image: action === 'approve' ? $('photo').dataset.url : null, p_source: $('image').value ? null : source, p_note: $('note').value };
   try {
+    if (action === 'approve' && !ours($('photo').dataset.url)) $('err').textContent = 'Saving the photo in our storage...';
+    const img = action === 'approve' ? await keepCopy(id, $('photo').dataset.url) : null; $('err').textContent = '';
+    const args = { p_id: id, p_action: action, p_name: $('name').value, p_image: img, p_source: $('image').value ? null : source, p_note: $('note').value };
     try { await rpc('decide', args); }
     catch (e) {                                  // the answer may have been lost after it was saved, so look before asking again
       if (e.status !== 0 || action === 'skip') throw e;
@@ -413,6 +423,10 @@ $('q-ok').onclick = async () => {
   if (quickBusy || !quick.length) return; const sent = quick; if (sent.some(q => !q.bad && !q.name.trim())) { $('q-err').textContent = 'One name is empty. Type a name, or press Not right.'; return; }
   quickBusy = true; quickButton(); $('q-err').textContent = '';
   try {
+    const far = sent.filter(q => !q.bad && !q.mine && !ours(q.image)); let k = 0;
+    if (far.length) $('q-err').textContent = 'Saving ' + far.length + (far.length === 1 ? ' photo' : ' photos') + ' in our storage...';
+    const copy = async () => { while (k < far.length) { const q = far[k++]; try { q.mine = await keepCopy(q.id, q.image); } catch { throw new Fail('The photo of "' + q.name + '" cannot be saved from its website. Paste the photo itself on that card, or press Not right.'); } } };
+    await Promise.all([copy(), copy(), copy()]); $('q-err').textContent = '';
     const saved = await rpc('decide_quick', { p_items: sent.map(q => ({ id: q.id, ok: !q.bad, name: q.name, ...(q.mine && !q.bad ? { image: q.mine } : {}) })) }), ok = sent.filter(q => !q.bad && saved.includes(q.id)).length, lost = sent.length - saved.length;
     toast(ok + ' approved' + (lost ? ', ' + lost + ' were already done by someone else' : ''), saved.length ? async () => { try { await rpc('undo_quick', { p_ids: saved }); quickBusy = false; tab('quick'); } catch (e) { toast(e.message); } } : null);
     quickBusy = false; if (newer) { sessionStorage.setItem('sunsik-tab', 'quick'); sessionStorage.setItem('sunsik-v', newer); location.reload(); return; } await nextQuick(); refreshCounts();
