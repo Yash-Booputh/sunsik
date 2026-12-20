@@ -10,7 +10,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23f26b6e'/%3E%3Cpath d='M9 17l5 5 9-12' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=66">
+<link rel="stylesheet" href="style.css?v=67">
 </head>
 <body>
 <header>
@@ -159,7 +159,7 @@
   <section id="sync" hidden>
     <div class="b-head"><h2 id="y-title">Waiting to upload to Odoo</h2>
       <div class="y-views" role="group" aria-label="Show"><button id="y-view-wait" type="button" aria-pressed="true">Waiting</button><button id="y-view-sent" type="button" aria-pressed="false">Sent to Odoo</button></div><button id="y-go" class="primary" type="button" hidden>Upload to Odoo</button></div>
-    <p class="soft">Nothing changed here reaches Odoo by itself. <b>Upload to Odoo</b> sends the names, photos, products moved and merges, with every check, and reads them back. Categories, archives and stock counts: ask Claude for now.</p>
+    <p class="soft">Nothing changed here reaches Odoo by itself. <b>Upload to Odoo</b> sends everything below, with every check, and reads it back. Anything Odoo cannot take safely is held and shown.</p>
     <p id="y-top" class="y-top"></p>
     <p id="y-warn" class="notice" hidden></p>
     <div id="y-groups" class="groups six" role="group" aria-label="Kind of change"></div>
@@ -216,6 +216,6 @@
   <div class="bar"><button class="primary">Save count</button><button type="button" id="c-close">Close</button></div></form>
 </dialog>
 <div id="toast" role="status" hidden><span id="toast-text"></span><button id="undo">Undo</button></div>
-<script src="app.js?v=66" type="module"></script>
+<script src="app.js?v=67" type="module"></script>
 </body>
 </html>
