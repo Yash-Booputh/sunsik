@@ -286,20 +286,32 @@ export function initCats(X) {
     const photo = S.kind === 'pos' ? h('button', { type: 'button', class: 'c-photo', title: n.image ? 'Change the photo' : 'Add a photo', onclick: () => photoDlg(cur()) }, n.image ? h('img', { src: n.image, alt: 'Photo of ' + n.name, class: 'no-zoom' }) : h('span', { text: 'Add photo' })) : null;
     const cur = () => I().by.get(n.id) || n;   // the newest copy: other changes may have happened since this was drawn
     const mkFacts = c => h('p', { class: 'c-facts' }, h('b', { text: num(c.total) + (c.total === 1 ? ' product' : ' products') }),
-      c.kids.length ? ' (' + num(c.n) + ' here, ' + num(c.total - c.n) + ' in sub-categories)' : '', ' \u00b7 ', h('b', { text: num(c.soldAll) }), ' sold in 12 months');
-    const mkKids = c => h('div', { class: 'c-row c-kids', hidden: !c.kids.length }, h('span', { class: 'c-label', text: 'Sub-categories' }), ...c.kids.map(k => btn([k.name + ' ', h('b', { text: num(k.total) })], () => select(k.id), 'chipbtn')));
+      ' \u00b7 ', h('b', { text: num(c.soldAll) }), ' sold in 12 months');
+    // what is inside: cards that look like the till buttons (picture, name, how many products); click one to open it
+    const mkKids = c => h('section', { class: 'c-inside', hidden: !c.kids.length }, h('h3', { class: 'c-sec', text: 'Inside ' + c.name + ' (' + c.kids.length + ' ' + (S.kind === 'pos' ? (c.kids.length === 1 ? 'button' : 'buttons') : (c.kids.length === 1 ? 'sub-category' : 'sub-categories')) + ')' }),
+      h('div', { class: 'c-kidgrid' }, ...c.kids.map(k => { const b = h('button', { type: 'button', class: 'c-kid', title: 'Open ' + k.name, onclick: () => select(k.id) },
+        S.kind === 'pos' ? h('span', { class: 'c-kidimg' }, k.image ? h('img', { src: k.image, alt: '', class: 'no-zoom' }) : null) : null,
+        h('span', { class: 'c-kidtext' }, h('span', { class: 'c-kidname', text: k.name }), h('small', { text: num(k.total) + (k.total === 1 ? ' product' : ' products') })));
+        if (S.kind === 'pos') b.style.setProperty('--c', COLORS[k.color]?.[0] || '#fff'); return b; })),
+      c.n ? h('p', { class: 'soft small', text: num(c.n) + (c.n === 1 ? ' product is' : ' products are') + ' on ' + c.name + ' itself, not inside one of these.' }) : null);
     const pickColour = c => call('cat_save', { p_kind: S.kind, p_id: n.id, p_ver: cur().ver, p: { color: c } }, 'Colour changed', true);
     let facts = mkFacts(n), kids = mkKids(n), dotsBox = S.kind === 'pos' ? dots(n.color, pickColour) : null;
-    const odoo = h('p', { class: 'c-odoo soft small' }, n.odoo == null ? 'New, made here' + (n.by ? ' by ' + who(n.by) : '') + '. Not in Odoo yet.' : st ? st[1] + '. Odoo changes when the plan is uploaded.' : 'Same as in Odoo.');
+    const odoo = h('p', { class: 'c-odoo' }, n.odoo == null ? h('span', { class: 'c-tag new', text: 'New: not in Odoo yet' }) : st ? h('span', { class: 'c-tag changed', text: st[1].replace('Changed: ', 'Changed here: ') + ', waiting for Odoo' }) : h('span', { class: 'c-tag same', text: 'Same as Odoo' }),
+      n.odoo == null && n.by ? h('small', { class: 'soft', text: ' Made by ' + who(n.by) }) : null);
     const acts = h('div', { class: 'c-btns' },
       btn('Rename', () => nameDlg({ node: cur() })), btn('Add sub-category', () => nameDlg({ parent: cur() }), '', { disabled: n.depth >= 3, title: n.depth >= 3 ? 'At most 3 levels' : null }),
       btn('Move', () => moveDlg(cur())), btn('Merge into\u2026', () => mergeDlg(cur())), btn('Delete', () => deleteDlg(cur()), 'c-danger'));
     const colour = dotsBox ? h('div', { class: 'c-row' }, h('span', { class: 'c-label', text: 'Colour on the till' }), dotsBox) : null;
     const words = wordsBox(n, cur);
     const list = listBox({ sel: n.id, node: n });
+    // everything that changes the category is in one panel, closed until someone asks for it
+    const editOpen = () => sessionStorage.getItem('sunsik-cedit') === '1';
+    const edit = h('section', { class: 'c-edit', id: 'c-edit', hidden: !editOpen() }, h('h3', { class: 'c-sec', text: 'Change ' + n.name }), acts, colour, words);
+    const editBtn = btn(editOpen() ? 'Close changes' : 'Change this category', () => { const o = edit.hidden; edit.hidden = !o; sessionStorage.setItem('sunsik-cedit', o ? '1' : ''); editBtn.textContent = o ? 'Close changes' : 'Change this category'; editBtn.setAttribute('aria-expanded', o); if (o) edit.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, 'c-editbtn', { 'aria-expanded': editOpen(), 'aria-controls': 'c-edit' });
     S.head = () => { const c = cur(), f = mkFacts(c), k = mkKids(c); facts.replaceWith(f); facts = f; kids.replaceWith(k); kids = k;
       if (dotsBox) { const d = dots(c.color, pickColour); dotsBox.replaceWith(d); dotsBox = d; } S.list?.setTabs?.(); };
-    return h('div', { class: 'c-node' }, crumbs, h('div', { class: 'c-head' }, photo, h('div', { class: 'c-headtext' }, h('h2', { text: n.name }), facts, odoo)), acts, colour, kids, words, list.box);
+    return h('div', { class: 'c-node' }, crumbs, h('div', { class: 'c-head' }, photo, h('div', { class: 'c-headtext' }, h('h2', { text: n.name }), facts, odoo), editBtn), edit, kids,
+      h('h3', { class: 'c-sec c-prodsec', text: 'Products in ' + n.name }), list.box);
   }
   function dots(now, pick) {
     return h('div', { class: 'c-dots', role: 'group', 'aria-label': 'Colour' }, ...COLORS.map(([c, name], i) => h('button', { type: 'button', class: 'c-dot', style: 'background:' + c, title: name, 'aria-label': name, 'aria-pressed': now === i, onclick: () => { if (now !== i) pick(i); } })));
@@ -312,10 +324,10 @@ export function initCats(X) {
       say.textContent = 'Counting...'; try { const r = await rpc('cat_words_count', { p_kind: S.kind, p_node: n.id, p_words: w }); if (mine !== asked) return; say.textContent = num(r.all) + ' products have these words. ' + (r.new ? num(r.new) + ' are not in ' + n.name + ' yet (' + num(r.free) + ' not sorted at all).' : 'All of them are in it.'); } catch (e) { if (mine === asked) say.textContent = e.message; } };
     inp.oninput = () => { clearTimeout(count.t); count.t = setTimeout(count, 350); };
     inp.onkeydown = e => { if (e.key === 'Enter' && !save.disabled) save.click(); };
-    save.onclick = async () => { save.disabled = true; if (await call('cat_save', { p_kind: S.kind, p_id: n.id, p_ver: cur().ver, p: { words: inp.value.trim() } }, 'Words saved. The products they find are under \u201cFound by its words\u201d.', true)) { if (S.list?.box?.isConnected && I().by.has(n.id)) { S.list.tab = 'match'; S.list.picked.clear(); S.list.setTabs(); S.list.reload(); } } else save.disabled = false; };
+    save.onclick = async () => { save.disabled = true; if (await call('cat_save', { p_kind: S.kind, p_id: n.id, p_ver: cur().ver, p: { words: inp.value.trim() } }, 'Words saved. The products they find are under \u201cSuggested by words\u201d.', true)) { if (S.list?.box?.isConnected && I().by.has(n.id)) { S.list.tab = 'match'; S.list.picked.clear(); S.list.setTabs(); S.list.reload(); } } else save.disabled = false; };
     count();
-    return h('div', { class: 'c-words' }, h('label', { class: 'c-label', text: 'Words that find its products' }), h('div', { class: 'c-wrow' }, inp, save), say,
-      h('p', { class: 'soft small', text: 'Separate words with commas. Plurals are found too (pen finds pens). A word starting with \u2212 keeps products out (\u2212pencil). The words only suggest: nothing moves until you add the products.' }));
+    return h('div', { class: 'c-words' }, h('label', { class: 'c-label', text: 'Words that suggest products for it' }), h('div', { class: 'c-wrow' }, inp, save), say,
+      h('p', { class: 'soft small', text: 'Products whose names have one of these words are suggested under \u201cSuggested by words\u201d below. Nothing moves by itself: you add them. Separate words with commas (pen, gel pen). pen also finds pens. A word with \u2212 in front keeps products out (\u2212pencil).' }));
   }
   function specialMain(sel) {
     const d = D(), none = sel === 'none';
@@ -342,7 +354,7 @@ export function initCats(X) {
     const ro = cfg.mode === 'odoo';
     const tabs = n ? h('div', { class: 'c-tabs', role: 'tablist' }) : null;
     const q = h('input', { type: 'search', placeholder: 'Filter by name', 'aria-label': 'Filter products', autocomplete: 'off', oninput: () => { clearTimeout(q.t); q.t = setTimeout(() => { L.q = q.value.trim(); reload(); }, 300); } });
-    const sub = n && n.kids.length ? h('label', { class: 'c-check' }, h('input', { type: 'checkbox', checked: true, onchange: e => { L.sub = e.target.checked; reload(); } }), ' With its sub-categories') : null;
+    const sub = n && n.kids.length ? h('label', { class: 'c-check' }, h('input', { type: 'checkbox', checked: true, onchange: e => { L.sub = e.target.checked; reload(); } }), ' Include the buttons inside') : null;
     const all = h('input', { type: 'checkbox', 'aria-label': 'Choose all on this page', onchange: e => { for (const r of L.rows) e.target.checked ? L.picked.add(r.id) : L.picked.delete(r.id); paint(); bar(); } });
     const body = h('tbody'), more = h('div', { class: 'c-loadmore soft small', hidden: true, text: 'Loading more...' }), info = h('p', { class: 'soft small c-count' });
     const table = h('table', { class: 'b-table c-table' }, h('thead', {}, h('tr', {}, ro ? null : h('th', { class: 'c-ck' }, all), h('th', { text: 'Product' }), h('th', { class: 'num', text: 'Sold in 12 months' }), h('th', { class: 'num', text: 'Price' }))), body);
@@ -357,7 +369,7 @@ export function initCats(X) {
     function setTabs() {
       if (!tabs) return;
       const t = (key, label) => h('button', { type: 'button', role: 'tab', 'aria-selected': L.tab === key, onclick: () => { if (L.tab !== key) { L.tab = key; L.picked.clear(); setTabs(); reload(); } } }, label);
-      fill(tabs, t('in', ['In it ', h('b', { text: num(cn().total) })]), t('match', cn().words.trim() ? ['Found by its words', h('b', { id: 'c-nmatch', text: '' })] : 'Found by its words'));
+      fill(tabs, t('in', ['In this category ', h('b', { text: num(cn().total) })]), t('match', cn().words.trim() ? ['Suggested by words', h('b', { id: 'c-nmatch', text: '' })] : 'Suggested by words'));
     }
     const mode = () => n ? L.tab : cfg.mode;
     async function fetchRows(more_, quiet) {
@@ -375,7 +387,7 @@ export function initCats(X) {
         L.count = r.count; L.rows = more_ ? [...L.rows, ...r.rows] : r.rows;
         if (!more_ && !quiet) L.picked.clear(); else if (quiet) { const here = new Set(r.rows.map(x => x.id)); for (const id of [...L.picked]) if (!here.has(id)) L.picked.delete(id); }
         const rows = r.rows.map(row);
-        more_ ? body.append(...rows) : fill(body, ...(rows.length ? rows : [h('tr', {}, h('td', { colspan: 4, class: 'soft', text: L.q ? 'Nothing matches \u201c' + L.q + '\u201d.' : mode() === 'none' ? 'Every product is sorted. Well done.' : mode() === 'match' ? 'Every product these words find is already in it.' : 'No products here yet. Add them from Not sorted, from Found by its words, or drag them here.' }))]));
+        more_ ? body.append(...rows) : fill(body, ...(rows.length ? rows : [h('tr', {}, h('td', { colspan: 4, class: 'soft', text: L.q ? 'Nothing matches \u201c' + L.q + '\u201d.' : mode() === 'none' ? 'Every product is sorted. Well done.' : mode() === 'match' ? 'Every product these words find is already in it.' : 'No products here yet. Add them from Not sorted, from Suggested by words, or drag them here.' }))]));
         say();
         if (anchor?.length) { for (const a of anchor) { const tr = [...body.children].find(t => t.dataset.id === a.id); if (tr) { scrollBy(0, tr.getBoundingClientRect().top - a.top); break; } } }
         if (focus?.id) { const tr = [...body.children].find(t => t.dataset.id === focus.id); (focus.ck ? tr?.querySelector('input') : tr?.querySelector('.c-pname'))?.focus({ preventScroll: true }); }
@@ -471,7 +483,7 @@ export function initCats(X) {
       ok.disabled = true; err.textContent = '';
       const p = node ? { name: inp.value } : { name: inp.value, parent: par, ...(S.kind === 'pos' ? { color } : {}), ...(words.value.trim() ? { words: words.value.trim() } : {}) };
       try { const id = await rpc('cat_save', { p_kind: S.kind, p_id: node ? node.id : null, p_ver: node ? node.ver : null, p }); dlg.close(); if (par != null) S.open[S.kind].add(par); S.sel[S.kind] = id;
-        await done(node ? 'Renamed to ' + inp.value.trim() : 'Made ' + inp.value.trim() + (words?.value.trim() ? '. Its suggested products are under Found by its words.' : '. Now add its products.')); if (!node && words?.value.trim() && S.list) { S.list.tab = 'match'; main(); } }
+        await done(node ? 'Renamed to ' + inp.value.trim() : 'Made ' + inp.value.trim() + (words?.value.trim() ? '. Its suggested products are under Suggested by words.' : '. Now add its products.')); if (!node && words?.value.trim() && S.list) { S.list.tab = 'match'; main(); } }
       catch (e) { err.textContent = e.message; ok.disabled = false; if (/changed|deleted/.test(e.message)) { await load().catch(() => {}); render(); } } }, 'primary');
     inp.oninput = check; inp.onkeydown = e => { if (e.key === 'Enter' && !ok.disabled) ok.click(); };
     let colorBox = null; const setColor = c => { color = c; const nb = dots(color, setColor); colorBox.replaceWith(nb); colorBox = nb; }; colorBox = dots(color, setColor);
@@ -604,7 +616,7 @@ export function initCats(X) {
         step('Two kinds. ', 'Till buttons are what cashiers tap on the till to find a product. Product categories are Odoo\u2019s list for stock and reports. Switch at the top left.'),
         step('This is our plan. ', 'Nothing here changes Odoo yet. When the plan is ready, Claude uploads it with Yash\u2019s OK. \u201cOdoo now\u201d shows Odoo as it is.'),
         step('Left: the categories. ', 'Click one to see its products. Drag it onto another to put it inside, or drag it up or down to change the order on the till. The number is how many products are in it.'),
-        step('Build them up. ', 'Press New, give a short name, then type words that are in its products\u2019 names (for example: pen, gel pen). The products they find show under \u201cFound by its words\u201d: tick them and add them.'),
+        step('Build them up. ', 'Press New, give a short name, then type words that are in its products\u2019 names (for example: pen, gel pen). The products they find show under \u201cSuggested by words\u201d: tick them and add them.'),
         step('Sort the rest. ', '\u201cNot sorted yet\u201d lists products with no category, best sellers first, with a suggestion when one is found. Press Put there, or drag products onto a category.'),
         step('Keep it tidy. ', 'Check-up finds the mess: two names for one thing, empty ones, badly written names. History shows every change, and Undo puts it back.')),
       h('p', { class: 'soft small', text: 'Tips: short names fit on the till. Keep at most 3 levels (Books \u203a Primary \u203a Grade 1). One clear place for each product beats many small categories.' }),
