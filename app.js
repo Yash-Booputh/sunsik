@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=72';
-import { initCats } from './cats.js?v=72';
-import { till } from './till.js?v=72';
+import { details, missing, label, barcodeKind } from './details.js?v=73';
+import { initCats } from './cats.js?v=73';
+import { till } from './till.js?v=73';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -819,8 +819,9 @@ async function feedCard(more) {
   const want = feedWho;
   try { const r = await rpc('team_feed', { p_who: feedWho, p_before: more ? feedRows.at(-1)?.at : null, p_limit: 60 }); if (want !== feedWho) return; feedRows.push(...r.rows); feedEnd = r.rows.length < 60; }
   catch (e) { $('d-feed').replaceChildren(el('p', e.message, 'soft')); return; }
-  const groups = []; for (const x of feedRows) { if (/^before_restart/.test(x.what)) continue; const g = groups.at(-1);
-    if (g && g.who === x.who && g.what === x.what && x.kind === 'product' && Math.abs(Date.parse(g.last) - Date.parse(x.at)) < 120e3) { g.rows.push(x); g.last = x.at; } else groups.push({ who: x.who, what: x.what, kind: x.kind, at: x.at, last: x.at, rows: [x] }); }
+  const groups = [], G = new Map();   // same person + same action within 10 minutes = one line (an upload run mixes its steps)
+  for (const x of feedRows) { if (/^before_restart/.test(x.what)) continue; const k = x.kind === 'product' ? x.who + '|' + x.what : null, g = k && G.get(k);
+    if (g && Date.parse(g.last) - Date.parse(x.at) < 600e3) { g.rows.push(x); g.last = x.at; } else { const n = { who: x.who, what: x.what, kind: x.kind, at: x.at, last: x.at, rows: [x] }; groups.push(n); if (k) G.set(k, n); } }
   const box = $('d-feed'), out = []; let day = '';
   for (const g of groups) {
     const d = muDay(Date.parse(g.at)); if (d !== day) { day = d; out.push(el('h4', d === muDay() ? 'Today' : d === addDays(muDay(), -1) ? 'Yesterday' : dayName(d))); }
