@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=67';
-import { initCats } from './cats.js?v=67';
-import { till } from './till.js?v=67';
+import { details, missing, label, barcodeKind } from './details.js?v=68';
+import { initCats } from './cats.js?v=68';
+import { till } from './till.js?v=68';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -341,7 +341,7 @@ function dupPlan() {
   box.replaceChildren(el('strong', 'If you press Same, Odoo will have ONE product:'),
     line(el('b', keep.name), ' · ' + (price > 0 ? money(price) : 'price?') + ' · ' + (codes.length ? (codes.length > 1 ? 'barcodes ' : 'barcode ') : 'no barcode'), ...codes.flatMap((c, n) => [n ? ' + ' : '', el('b', c)]), codes.length > 1 ? ' (all scan as this product)' : ''),
     line(rest.length > 1 ? 'The other copies are archived (hidden from the till); their old sales stay in Odoo.' : 'The other copy (sold ' + rest[0].sold + ' in 12 months) is archived: hidden from the till, its old sales stay in Odoo.'),
-    ...(price > 0 && Math.abs(price - keep.price) >= 0.5 ? [line(el('b', 'The price changes from ' + money(keep.price) + ' to ' + money(price) + '.'), ' A price change waits for Yash\'s OK before it goes to Odoo.')] : []),
+    ...(price > 0 && Math.abs(price - keep.price) >= 0.5 ? [line(el('b', 'The price changes from ' + money(keep.price) + ' to ' + money(price) + '.'), ' The new price goes to Odoo first (Upload page: Prices & barcodes), then the merge.')] : []),
     ...rest.filter(i => price > 0 && Math.abs(i.price - price) >= 0.5).map(i => line(el('b', '\u26a0 ' + i.name + ' costs ' + money(i.price) + '.'), ' After Same its barcode scans at ' + money(price) + '. If it is another item, press Not the same on its card.')),
     el('small', 'To keep another one instead, click its card. Nothing changes in Odoo until someone presses Upload to Odoo.'));
 }
@@ -530,11 +530,12 @@ $('c-close').onclick = () => $('count').close(); $('s-shop').onchange = () => st
 // which every upload updates), and "Sent to Odoo" (rpc odoo_sent_list = public.odoo_sent, one row per change written to Odoo).
 const SYNC = [['names', 'Names', 'Approved or edited names that differ from the name in Odoo now.'], ['photos', 'Photos', 'New or edited photos that are not in Odoo yet. Photos a worker put in Odoo are never replaced.'],
   ['cats', 'Categories', 'Till buttons and product categories: new, renamed, moved, new colour or picture, new order, to delete. Till buttons can only be deleted at night, when every till is closed.'], ['moves', 'Products moved', 'Products in another till button or product category than in Odoo.'],
+  ['prices', 'Prices & barcodes', 'Price and barcode changes from the product card (Change price or barcode) and the Duplicates page (Price to keep). They go to Odoo before the merges. Held when a worker changed it in Odoo since, or when Odoo has a fixed price-list price for it.'],
   ['merges', 'Merges', 'Duplicates decided on the Duplicates page. The copy is archived in Odoo; if it has another barcode, that barcode is added to the kept product so every box still scans.'],
   ['archive', 'To archive', 'Products we agreed to archive that are still active in Odoo. The button holds any that still have stock or sold in the last 90 days.'], ['stock', 'Stock counts', 'Counts saved on the Stock page. Before Odoo is changed, what was sold or moved after the count is taken off.']];
-const SENT = [['all', 'Everything'], ['name', 'Names'], ['photo', 'Photos'], ['category', 'Categories'], ['move', 'Products moved'], ['archive', 'Archived'], ['stock', 'Stock']];
+const SENT = [['all', 'Everything'], ['name', 'Names'], ['photo', 'Photos'], ['category', 'Categories'], ['move', 'Products moved'], ['price', 'Prices'], ['barcode', 'Barcodes'], ['archive', 'Archived'], ['stock', 'Stock']];
 let yGroup = 'names', yRows = [], yAsked = 0, yCounts = {}, yView = 'wait', ySent = 'all';
-const syncTotal = c => ['names', 'photos', 'cats', 'moves', 'merges', 'archive', 'stock'].reduce((a, k) => a + (+c?.[k] || 0), 0);
+const syncTotal = c => ['names', 'photos', 'cats', 'moves', 'prices', 'merges', 'archive', 'stock'].reduce((a, k) => a + (+c?.[k] || 0), 0);
 function syncBadge(c) { yCounts = c; const n = syncTotal(c); $('nsync').hidden = !n; $('nsync').textContent = num(n); }
 const KIND_NAME = { pos: 'Till button', product: 'Product category' };
 function syncView(v) { yView = v; show('y-go', false); $('y-title').textContent = v === 'sent' ? 'Sent to Odoo' : 'Waiting to upload to Odoo'; $('y-view-wait').setAttribute('aria-pressed', v === 'wait'); $('y-view-sent').setAttribute('aria-pressed', v === 'sent'); syncList(); }
@@ -544,7 +545,7 @@ async function syncList(more) {
     if (yView === 'sent') {
       const r = await rpc('odoo_sent_list', { p_type: ySent, p_from: more ? yRows.length : 0 }); if (mine !== yAsked) return;
       const c = r.counts || {}; c.all = Object.values(c).reduce((a, b) => a + b, 0); show('y-go', false);
-      groups('y-groups', SENT, ySent, c, k => { ySent = k; syncList(); }); $('y-groups').className = 'groups seven';
+      groups('y-groups', SENT, ySent, c, k => { ySent = k; syncList(); }); $('y-groups').className = 'groups nine';
       $('y-help').textContent = 'Everything written to Odoo, newest first, with the batch and the read-back result.'; $('y-top').textContent = num(c.all) + ' changes sent to Odoo so far.'; show('y-warn', false);
       const last = yRows.at(-1); yRows = [...yRows, ...r.rows]; const out = []; let day = last ? when(last.at) : '';
       for (const p of r.rows) { const d = when(p.at); if (d !== day) { day = d; out.push(el('li', new Date(p.at).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }), 'y-day')); } out.push(sentRow(p)); }
@@ -554,7 +555,7 @@ async function syncList(more) {
     const r = await rpc('odoo_pending', { p_type: yGroup, p_from: more ? yRows.length : 0 }); if (mine !== yAsked) return;
     const c = r.counts; syncBadge(c); const total = syncTotal(c);
     show('y-go', total > 0);
-    groups('y-groups', SYNC, yGroup, c, k => { yGroup = k; syncList(); }); $('y-groups').className = 'groups seven'; $('y-help').textContent = SYNC.find(g => g[0] === yGroup)[2];
+    groups('y-groups', SYNC, yGroup, c, k => { yGroup = k; syncList(); }); $('y-groups').className = 'groups eight'; $('y-help').textContent = SYNC.find(g => g[0] === yGroup)[2];
     $('y-top').textContent = total ? num(total) + (total === 1 ? ' change' : ' changes') + ' waiting to be uploaded to Odoo.' : 'Odoo has everything. Nothing is waiting.';
     show('y-warn', !!c.clash); $('y-warn').textContent = c.clash ? num(c.clash) + (c.clash === 1 ? ' product was' : ' products were') + ' also changed in Odoo since our change (seen in the newest backup). Check them before the upload: they say "Changed in Odoo since".' : '';
     yRows = [...yRows, ...r.rows]; const rows = r.rows.map(syncRow);
@@ -572,14 +573,17 @@ function syncRow(p) {
   if (yGroup === 'photos') t.append(el('small', (p.odoo_image ? 'Replaces the photo we put in Odoo' : 'Odoo has no photo for it yet') + (p.general ? ' \u00b7 general image' : '')));
   if (yGroup === 'cats') t.append(el('small', KIND_NAME[p.kind] + ' \u00b7 ' + p.detail));
   if (yGroup === 'moves') t.append(el('small', KIND_NAME[p.kind] + ': ' + p.was + ' \u2192 ' + p.now));
-  if (yGroup === 'merges') t.append(el('small', 'Copy of: ' + p.keep_name + ' · ' + (p.barcode && p.barcode !== p.keep_barcode ? 'its barcode ' + p.barcode + ' moves to it' : p.barcode ? 'same barcode' : 'no barcode') + (Math.abs(p.price - p.keep_price) >= 0.5 ? ' · price to keep Rs ' + p.price + ' differs from Odoo (Rs ' + p.keep_price + '): Claude does it' : '')));
+  if (yGroup === 'merges') t.append(el('small', 'Copy of: ' + p.keep_name + ' · ' + (p.barcode && p.barcode !== p.keep_barcode ? 'its barcode ' + p.barcode + ' moves to it' : p.barcode ? 'same barcode' : 'no barcode') + (Math.abs(p.price - p.keep_price) >= 0.5 ? ' · price to keep Rs ' + p.price + ' (Odoo Rs ' + p.keep_price + '): the price change goes first' : '')));
+  if (yGroup === 'prices') { t.append(el('small', pbText(p) + (p.source === 'dup' ? ' · from the Duplicates page' : '') + (p.note ? ' · ' + p.note : ''))); if (p.clash) t.append(el('small', 'Changed in Odoo since (a worker did it): the button will hold it', 'y-clash')); }
   if (yGroup === 'archive') t.append(el('small', p.note || ''));
   if (yGroup === 'stock') t.append(el('small', (SHOPS[p.shop] || p.shop) + ': counted ' + whole(p.qty) + ', Odoo says ' + whole(p.odoo || 0)));
   if (p.odoo_now) t.append(el('small', 'Changed in Odoo since: ' + p.odoo_now + ' (a worker did it, check first)', 'y-clash'));
   if (by) t.append(el('small', 'Changed by ' + by));
   li.append(t); return li;
 }
-const SENT_TYPE = { name: 'Name', photo: 'Photo', category: 'Categories', move: 'Moved', archive: 'Archived', stock: 'Stock', barcode: 'Barcode' };
+const SENT_TYPE = { name: 'Name', photo: 'Photo', category: 'Categories', move: 'Moved', archive: 'Archived', stock: 'Stock', barcode: 'Barcode', price: 'Price' };
+// One line for a waiting price/barcode change (Upload page, upload window, product card).
+const pbText = p => [p.price != null ? 'Price ' + money(p.odoo_price) + ' \u2192 ' + money(p.price) : '', p.barcode != null ? (p.barcode ? 'Barcode ' + (p.odoo_barcode || 'none') + ' \u2192 ' + p.barcode + (p.keep_old ? ' (old one still scans)' : '') : 'Barcode ' + p.odoo_barcode + ' taken off') : ''].filter(Boolean).join(' \u00b7 ');
 function sentRow(p) {
   const li = el('li', null, 'plain y-row' + (p.product ? '' : ' y-flat')), t = el('span');
   if (p.product) { hit(li, () => openItem(p.product)); li.append(pic(p.image)); }
@@ -615,32 +619,33 @@ $('y-go').onclick = async () => {
   show('up-warn', false); $('up-msg').textContent = 'Looking at what is waiting...'; body.replaceChildren(); d.showModal();
   try {
     const r = await rpc('odoo_upload_items'), photos = r.photos.map(p => ({ ...p, jpg: null, err: null }));
-    const cats = r.cats || [], arch = r.archives || [], stocks = r.stocks || [];
-    const n = r.names.length + photos.length + r.moves.length + r.merges.length + cats.length + arch.length + stocks.length;
+    const cats = r.cats || [], arch = r.archives || [], stocks = r.stocks || [], prices = r.prices || [];
+    const n = r.names.length + photos.length + r.moves.length + r.merges.length + cats.length + arch.length + stocks.length + prices.length;
     if (!n) { $('up-msg').textContent = 'Nothing to upload: Odoo has everything.'; $('up-cancel').textContent = 'Close'; return; }
-    $('up-msg').textContent = [[r.names.length, 'name'], [photos.length, 'photo'], [r.moves.length, 'product moved', 'products moved'], [r.merges.length, 'duplicate merged', 'duplicates merged'], [cats.length, 'category change'], [arch.length, 'product archived', 'products archived'], [stocks.length, 'stock count']].filter(x => x[0]).map(([k, a, b]) => num(k) + ' ' + (k === 1 ? a : b || a + 's')).join(', ') + ' will go to Odoo. Each one is checked against Odoo first, written, then read back.';
+    $('up-msg').textContent = [[r.names.length, 'name'], [photos.length, 'photo'], [r.moves.length, 'product moved', 'products moved'], [prices.length, 'price or barcode change'], [r.merges.length, 'duplicate merged', 'duplicates merged'], [cats.length, 'category change'], [arch.length, 'product archived', 'products archived'], [stocks.length, 'stock count']].filter(x => x[0]).map(([k, a, b]) => num(k) + ' ' + (k === 1 ? a : b || a + 's')).join(', ') + ' will go to Odoo. Each one is checked against Odoo first, written, then read back.';
     const list = el('ul', null, 'list up-list'), tiles = el('div', null, 'up-tiles');
     for (const p of cats.slice(0, 100)) { const li = el('li', null, 'plain y-row y-flat'), t = el('span'); t.append(el('strong', (p.what === 'gone' ? 'Delete: ' : '') + p.label), el('small', KIND_NAME[p.kind] + ' \u00b7 ' + p.detail)); li.append(t); list.append(li); }
     for (const p of r.names.slice(0, 100)) { const li = el('li', null, 'plain y-row y-flat'), t = el('span'); t.append(el('strong', p.name), el('small', 'In Odoo now: ' + (p.iname || ''))); li.append(t); list.append(li); }
     for (const p of r.moves.slice(0, 100)) { const li = el('li', null, 'plain y-row y-flat'), t = el('span'); t.append(el('strong', p.name), el('small', p.was + ' \u2192 ' + p.now)); li.append(pic(p.image), t); list.append(li); }
+    for (const p of prices.slice(0, 100)) { const li = el('li', null, 'plain y-row y-flat'), t = el('span'); t.append(el('strong', p.name), el('small', pbText(p))); li.append(pic(p.image), t); list.append(li); }
     for (const p of r.merges.slice(0, 100)) { const li = el('li', null, 'plain y-row y-flat'), t = el('span'); t.append(el('strong', 'Merge: ' + p.name), el('small', 'Archived as a copy of ' + p.keep_name + (p.barcode && p.barcode !== p.keep_barcode ? '; barcode ' + p.barcode + ' moves to it' : ''))); li.append(pic(p.image), t); list.append(li); }
     for (const p of arch.slice(0, 100)) { const li = el('li', null, 'plain y-row y-flat'), t = el('span'); t.append(el('strong', 'Archive: ' + p.name), el('small', p.note || '')); li.append(pic(p.image), t); list.append(li); }
     for (const p of stocks.slice(0, 100)) { const li = el('li', null, 'plain y-row y-flat'), t = el('span'); t.append(el('strong', 'Stock: ' + p.name), el('small', (SHOPS[p.shop] || p.shop) + ': counted ' + whole(p.qty) + ', Odoo says ' + whole(p.odoo || 0))); li.append(pic(p.image), t); list.append(li); }
-    if ([r.names, r.moves, r.merges, cats, arch, stocks].some(a => a.length > 100)) list.append(el('li', 'And more...', 'soft'));
+    if ([r.names, r.moves, r.merges, cats, arch, stocks, prices].some(a => a.length > 100)) list.append(el('li', 'And more...', 'soft'));
     for (const p of photos) { const f = el('figure'), img = el('img'); img.alt = ''; f.append(img, el('figcaption', p.name)); p.tile = f; p.img = img; tiles.append(f); }
     if (photos.length) body.append(el('p', 'Till photos (what the till will show):', 'soft up-h'), tiles);
     if (list.children.length) body.append(list);
     let left = photos.length; const ready = () => { $('up-go').disabled = left > 0; $('up-go').textContent = left ? 'Making till photos... ' + left : 'Upload ' + num(n) + (n === 1 ? ' change' : ' changes'); };
-    ready(); upItems = { names: r.names, moves: r.moves, merges: r.merges, cats, arch, stocks, photos };
+    ready(); upItems = { names: r.names, moves: r.moves, merges: r.merges, cats, arch, stocks, prices, photos };
     let k = 0; const make = async () => { while (k < photos.length) { const p = photos[k++]; try { const b = await tillBlob(p); p.jpg = await b64(b); p.img.src = URL.createObjectURL(b); } catch (e) { p.err = e.message; p.tile.classList.add('bad'); p.tile.append(el('small', 'Photo did not open: skipped')); } left--; if (upItems?.photos === photos) ready(); } };
     await Promise.all([make(), make(), make()]);
   } catch (e) { $('up-msg').textContent = e.message; $('up-cancel').textContent = 'Close'; }
 };
 $('up-go').onclick = async () => {
   if (!upItems || upRunning) return;
-  // Three groups, each sent in its own chunks: new and changed categories first (parents before children), then the products, then deletes last.
+  // Four groups, each sent in its own chunks: new and changed categories first (parents before children), prices and barcodes (a merge needs its new price in Odoo first), then the products, then deletes last.
   const cat = p => ({ type: 'cat', id: p.id, what: p.what });
-  const parts = [upItems.cats.filter(p => p.what !== 'gone').map(cat),
+  const parts = [upItems.cats.filter(p => p.what !== 'gone').map(cat), upItems.prices.map(p => ({ type: 'price', id: p.id })),
     [...upItems.moves.map(p => ({ type: 'move', id: p.id })), ...upItems.names.map(p => ({ type: 'name', id: p.id })), ...upItems.merges.map(p => ({ type: 'merge', id: p.id })),
      ...upItems.arch.map(p => ({ type: 'archive', id: p.id })), ...upItems.stocks.map(p => ({ type: 'stock', id: p.id, shop: p.shop })), ...upItems.photos.filter(p => p.jpg).map(p => ({ type: 'photo', id: p.id, jpg: p.jpg }))],
     upItems.cats.filter(p => p.what === 'gone').map(cat)];
@@ -668,7 +673,7 @@ $('up-go').onclick = async () => {
   const note = el('p', null, 'up-note');
   if (open && ok.length) note.append(el('b', 'Note: '), (open === 1 ? '1 till is' : open + ' tills are') + ' still open in the shops. ' + (open === 1 ? 'It shows' : 'They show') + ' these changes after pressing F5, or by ' + (open === 1 ? 'itself' : 'themselves') + ' tomorrow morning.');
   const list = el('ul', null, 'list up-list');
-  for (const x of [...other, ...ok]) { const li = el('li', null, 'plain y-row y-flat'), t = el('span'), kind = { name: 'Name', photo: 'Photo', move: 'Moved', merge: 'Merged', archive: 'Archived', stock: 'Stock', cat: KIND_NAME[x.kind] || 'Category' }[x.type] || 'Odoo';
+  for (const x of [...other, ...ok]) { const li = el('li', null, 'plain y-row y-flat'), t = el('span'), kind = { name: 'Name', photo: 'Photo', move: 'Moved', merge: 'Merged', price: 'Price & barcode', archive: 'Archived', stock: 'Stock', cat: KIND_NAME[x.kind] || 'Category' }[x.type] || 'Odoo';
     t.append(el('strong', (x.result === 'ok' ? '\u2713 ' : '\u2715 ') + kind + (x.label ? ': ' + x.label : '')), el('small', x.m || x.detail || '', x.result === 'ok' ? 'y-ok' : 'y-clash')); li.append(t); list.append(li); }
   body.replaceChildren(...(note.childNodes.length ? [note] : []), list); $('up-go').hidden = true; $('up-cancel').disabled = false; $('up-cancel').textContent = 'Close';
 };
@@ -850,6 +855,8 @@ async function openItem(id) {
   cats.card(p.id, $('i-cats'));
   $('i-do').hidden = !can; $('i-do').textContent = p.status === 'review' ? 'Check it now' : p.status === 'needs_photo' ? 'Add a photo' : 'Change name or photo';
   $('i-do').onclick = () => { $('item').close(); openAgain(p.id); };
+  $('i-wait').textContent = ''; $('i-pb').hidden = p.kind === 'archived' || p.kind === 'copy'; $('i-pb').onclick = () => openPB(p, null);
+  rpc('odoo_edit_get', { p_id: p.id }).then(e => { if (mine !== itemAsked || !e) return; const t = pbText({ ...e, odoo_price: p.price, odoo_barcode: p.barcode }); $('i-wait').textContent = t ? 'Waiting for Odoo: ' + t : ''; $('i-pb').onclick = () => openPB(p, e); }).catch(() => {});
   $('i-count').hidden = p.kind === 'archived'; $('i-count').onclick = () => openCount({ id: p.id, name: p.name, old: p.old, barcode: p.barcode, price: p.price, stock: p.stock || {}, counted: p.counted, last: f.last });
   const row = (cells, cls) => { const tr = el('tr', null, cls); cells.forEach((c, i) => tr.append(el(i ? 'td' : 'th', c))); return tr; };
   const stock = Object.entries(SHOPS).filter(([k]) => (p.stock || {})[k] || p.counted?.[k]);
@@ -859,6 +866,30 @@ async function openItem(id) {
   $('i-hist').replaceChildren(...(p.history?.length ? p.history.map(h => { const li = el('li'); li.append(el('strong', (ACTION[h.action] || h.action.replace(/_/g, ' ')) + (h.name ? ': ' + h.name : '')), el('small', who(h.by) + ' · ' + dt(h.at) + (h.note ? ' · ' + h.note : ''))); return li; }) : [el('li', 'Nothing done to this product yet.', 'soft')]));
   if (!$('item').open) $('item').showModal(); $('item').scrollTop = 0;
 }
+// Change price or barcode (v68): saved in public.odoo_edits by rpc set_price_barcode (the same check the Duplicates page uses), sent by Upload to Odoo.
+let pbItem = null, pbSure = false;
+function openPB(p, e) {
+  pbItem = p; pbSure = false; $('pb-name').textContent = p.name; $('pb-sub').textContent = 'In Odoo now: ' + money(p.price) + ' \u00b7 ' + (p.barcode ? 'barcode ' + p.barcode : 'no barcode');
+  $('pb-price').value = String(e?.price ?? p.price ?? ''); $('pb-code').value = e?.barcode != null ? e.barcode : (p.barcode || '').replace(/\s+/g, ''); $('pb-keep').checked = !!e?.keep_old; $('pb-note').value = e?.note || '';
+  $('pb-old').textContent = p.barcode || ''; $('pb-undo').hidden = !e; $('pb-err').textContent = ''; pbKeep(); $('pb').showModal(); $('pb-price').select();
+}
+function pbKeep() { const old = (pbItem.barcode || '').replace(/\s+/g, ''), v = $('pb-code').value.replace(/\s+/g, ''); show('pb-keep-l', !!old && !!v && v !== old); }
+$('pb-code').oninput = () => { pbKeep(); pbSure = false; };
+async function pbSave(price, code, keep, note, msg) {
+  const r = await rpc('set_price_barcode', { p_id: pbItem.id, p_price: price, p_barcode: code, p_keep_old: keep, p_note: note });
+  $('pb').close(); toast(msg || (r.waiting ? 'Saved. It goes to Odoo with the Upload to Odoo button.' : 'Nothing to change: Odoo already has this.')); refreshCounts();
+  if ($('item').open) openItem(pbItem.id); if (sessionStorage.getItem('sunsik-at') === 'sync') syncList();
+}
+$('pb-form').onsubmit = async e => {
+  e.preventDefault(); const p = pbItem, b = $('pb-form').querySelector('.primary'); $('pb-err').textContent = '';
+  const raw = $('pb-price').value.trim().replace(/^rs\.?\s*/i, '').replace(/,/g, ''), price = Number(raw), code = $('pb-code').value.replace(/\s+/g, '');
+  if (!raw || !isFinite(price) || price <= 0) { $('pb-err').textContent = 'Type the price in rupees, as the till shows it (with VAT), for example 125.'; $('pb-price').focus(); return; }
+  if (code && !/^[A-Za-z0-9._-]{1,40}$/.test(code)) { $('pb-err').textContent = 'A barcode can only have letters and numbers.'; $('pb-code').focus(); return; }
+  if (!code && p.barcode && !pbSure) { pbSure = true; $('pb-err').textContent = 'The barcode box is empty: barcode ' + p.barcode + ' will be taken off in Odoo. Press Save again if that is right.'; return; }
+  b.disabled = true; try { await pbSave(price, code, $('pb-keep').checked && !$('pb-keep-l').hidden, $('pb-note').value.trim() || null); } catch (x) { $('pb-err').textContent = x.message; } finally { b.disabled = false; }
+};
+$('pb-undo').onclick = async () => { try { await pbSave(pbItem.price, pbItem.barcode || '', false, null, 'The waiting change was taken back.'); } catch (x) { $('pb-err').textContent = x.message; } };
+$('pb-close').onclick = () => $('pb').close();
 $('i-x').onclick = () => $('item').close(); $('item').onclick = e => { if (e.target === $('item')) $('item').close(); };
 
 // Search as you type, in the bar at the top: every Odoo product, by name, barcode or number.

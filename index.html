@@ -10,7 +10,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23f26b6e'/%3E%3Cpath d='M9 17l5 5 9-12' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=67">
+<link rel="stylesheet" href="style.css?v=68">
 </head>
 <body>
 <header>
@@ -196,10 +196,10 @@
     <div class="i-main">
       <p id="i-kind" class="kind"></p>
       <h2 id="i-name"></h2><p id="i-old" class="soft"></p>
-      <p class="i-price"><b id="i-price"></b><span id="i-code" class="soft"></span></p>
+      <p class="i-price"><b id="i-price"></b><span id="i-code" class="soft"></span></p><p id="i-wait" class="i-wait"></p>
       <dl id="i-facts" class="i-facts"></dl>
       <div id="i-cats" class="i-cats"></div>
-      <div class="bar"><button id="i-do" class="primary" type="button"></button><button id="i-count" type="button">Count stock</button></div>
+      <div class="bar"><button id="i-do" class="primary" type="button"></button><button id="i-pb" type="button">Change price or barcode</button><button id="i-count" type="button">Count stock</button></div>
     </div>
   </div>
   <div class="i-cols">
@@ -215,7 +215,18 @@
   <p id="c-err" class="error" role="alert"></p>
   <div class="bar"><button class="primary">Save count</button><button type="button" id="c-close">Close</button></div></form>
 </dialog>
+<dialog id="pb" aria-labelledby="pb-name">
+  <h2 id="pb-name"></h2><p id="pb-sub"></p>
+  <form id="pb-form">
+  <label class="pb-f"><span>Price (Rs, with VAT, as the till shows it)</span><input id="pb-price" inputmode="decimal" autocomplete="off"></label>
+  <label class="pb-f"><span>Barcode</span><input id="pb-code" autocomplete="off" spellcheck="false"></label>
+  <label class="pb-keep" id="pb-keep-l" hidden><input type="checkbox" id="pb-keep"><span>The old barcode <b id="pb-old"></b> keeps scanning too (boxes with old stickers)</span></label>
+  <label class="pb-f"><span>Why (optional)</span><input id="pb-note" maxlength="200" autocomplete="off"></label>
+  <p class="soft">Saved here first. Upload to Odoo sends it, after checking nobody changed it in Odoo since.</p>
+  <p id="pb-err" class="error" role="alert"></p>
+  <div class="bar"><button class="primary">Save</button><button type="button" id="pb-undo">Take back</button><button type="button" id="pb-close">Close</button></div></form>
+</dialog>
 <div id="toast" role="status" hidden><span id="toast-text"></span><button id="undo">Undo</button></div>
-<script src="app.js?v=67" type="module"></script>
+<script src="app.js?v=68" type="module"></script>
 </body>
 </html>
