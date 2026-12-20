@@ -87,7 +87,7 @@ export function initCats(X) {
         h('div', { class: 'c-views', role: 'group', 'aria-label': 'Show' }, btn('Our plan', () => setView('plan'), '', { id: 'c-v-plan' }), btn('Odoo now', () => setView('odoo'), '', { id: 'c-v-odoo' }))),
       h('div', { class: 'c-acts' },
         btn(['Check-up ', h('b', { id: 'c-n-check', class: 'badge', hidden: true })], () => checkup(), 'c-act'),
-        btn(['For Odoo ', h('b', { id: 'c-n-odoo', class: 'badge soft-badge', hidden: true })], () => forOdoo(), 'c-act'),
+        btn(['To upload ', h('b', { id: 'c-n-odoo', class: 'badge soft-badge', hidden: true })], () => forOdoo(), 'c-act'),
         btn('Till preview', () => tillPreview(), 'c-act primary'), btn('History', () => history(), 'c-act'), btn('How it works', () => help(), 'c-act'))),
     h('p', { id: 'c-banner', class: 'c-banner', hidden: true }),
     h('div', { class: 'c-body' },
