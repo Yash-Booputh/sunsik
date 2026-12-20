@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=60';
-import { initCats } from './cats.js?v=60';
-import { till } from './till.js?v=60';
+import { details, missing, label, barcodeKind } from './details.js?v=61';
+import { initCats } from './cats.js?v=61';
+import { till } from './till.js?v=61';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -542,7 +542,7 @@ function syncRow(p) {
   if (yGroup === 'photos') t.append(el('small', (p.odoo_image ? 'Replaces the photo we put in Odoo' : 'Odoo has no photo for it yet') + (p.general ? ' \u00b7 general image' : '')));
   if (yGroup === 'cats') t.append(el('small', KIND_NAME[p.kind] + ' \u00b7 ' + p.detail));
   if (yGroup === 'moves') t.append(el('small', KIND_NAME[p.kind] + ': ' + p.was + ' \u2192 ' + p.now));
-  if (yGroup === 'merges') t.append(el('small', 'Copy of: ' + p.keep_name + ' · ' + (p.barcode && p.barcode !== p.keep_barcode ? 'its barcode ' + p.barcode + ' moves to it' : p.barcode ? 'same barcode' : 'no barcode') + (Math.abs(p.price - p.keep_price) > 0.05 ? ' · price to keep Rs ' + p.price + ' differs from Odoo (Rs ' + p.keep_price + '): Claude does it' : '')));
+  if (yGroup === 'merges') t.append(el('small', 'Copy of: ' + p.keep_name + ' · ' + (p.barcode && p.barcode !== p.keep_barcode ? 'its barcode ' + p.barcode + ' moves to it' : p.barcode ? 'same barcode' : 'no barcode') + (Math.abs(p.price - p.keep_price) >= 0.5 ? ' · price to keep Rs ' + p.price + ' differs from Odoo (Rs ' + p.keep_price + '): Claude does it' : '')));
   if (yGroup === 'archive') t.append(el('small', p.note || ''));
   if (yGroup === 'stock') t.append(el('small', (SHOPS[p.shop] || p.shop) + ': counted ' + whole(p.qty) + ', Odoo says ' + whole(p.odoo || 0)));
   if (p.odoo_now) t.append(el('small', 'Changed in Odoo since: ' + p.odoo_now + ' (a worker did it, check first)', 'y-clash'));
