@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=61';
-import { initCats } from './cats.js?v=61';
-import { till } from './till.js?v=61';
+import { details, missing, label, barcodeKind } from './details.js?v=62';
+import { initCats } from './cats.js?v=62';
+import { till } from './till.js?v=62';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -345,7 +345,14 @@ async function nextDup(force) {
     let pics = []; try { pics = [...await api('/rest/v1/products?select=id,image_url&image_url=not.is.null&id=in.(' + ids + ')'), ...(await api('/rest/v1/suggestions?select=id:product_id,image_url&image_url=not.is.null&product_id=in.(' + ids + ')'))]; } catch { /* photos are extra */ }
     dup = { ...g, items };
     const codes = [...new Set(items.map(i => i.barcode).filter(Boolean))], isbn = codes.filter(c => /^97[89]/.test(c));
-    $('dup-code').textContent = g.barcode ? 'Both use barcode ' + g.barcode + (barcodeKind(g.barcode) === 'inhouse' ? ' (in-house code)' : '') : codes.length > 1 ? 'Same name, but ' + codes.length + ' different barcodes.' : 'They have the same or a similar name.';
+    // What they share, at a glance (v62): name, barcode, price, each with a tick or a cross.
+    const withCode = items.filter(i => i.barcode).length, sameName = new Set(items.map(i => i.name.trim().toLowerCase().replace(/\s+/g, ' '))).size === 1;
+    const sameCode = !!g.barcode || (withCode === items.length && codes.length === 1), samePrice = new Set(items.map(i => Math.round(i.price))).size === 1;
+    const chip = (ok, text) => el('span', (ok ? '\u2713 ' : '\u2715 ') + text, ok ? 'm-yes' : 'm-no');
+    $('dup-code').replaceChildren(chip(sameName, sameName ? 'Same name' : 'Different names'),
+      chip(sameCode, sameCode ? 'Same barcode ' + (g.barcode || codes[0]) + (barcodeKind(g.barcode || codes[0]) === 'inhouse' ? ' (in-house code)' : '') : codes.length > 1 ? codes.length + ' different barcodes' : withCode ? 'Only ' + (items.length === 2 ? 'one has' : withCode + ' have') + ' a barcode' : 'No barcodes'),
+      chip(samePrice, samePrice ? 'Same price' : 'Different prices'));
+    rpc('progress').then(p => { if (dup?.id === g.id) $('dup-left').textContent = num(p.duplicates || 0) + ' left'; }).catch(() => { /* the count is extra */ });
     const from = g.skipped_by.filter(id => id !== session.user); show('dup-passed', from.length > 0); $('dup-passed').textContent = from.length ? (members[from.at(-1)] || 'Someone') + ' skipped this one and passed it to you.' : '';
     const kinds = ['Year', 'Edition', 'Grade', 'Colour', 'Number', 'Size', 'Count'].filter(k => { const v = items.map(i => details(i.name).filter(d => d.kind === k).map(d => d.key).sort().join()).filter(Boolean); return v.length > 1 && new Set(v).size > 1; });
     const warns = [kinds.length ? 'The names show a different ' + kinds.join(', ').toLowerCase() + '.' : '', isbn.length > 1 ? 'Different ISBNs are usually different books or editions (another title in a series, another year). Check the covers before you merge.' : ''].filter(Boolean);
