@@ -306,10 +306,14 @@ export function initCats(X) {
     const q = h('input', { type: 'search', placeholder: 'Filter by name', 'aria-label': 'Filter products', autocomplete: 'off', oninput: () => { clearTimeout(q.t); q.t = setTimeout(() => { L.q = q.value.trim(); reload(); }, 300); } });
     const sub = n && n.kids.length ? h('label', { class: 'c-check' }, h('input', { type: 'checkbox', checked: true, onchange: e => { L.sub = e.target.checked; reload(); } }), ' With its sub-categories') : null;
     const all = h('input', { type: 'checkbox', 'aria-label': 'Choose all on this page', onchange: e => { for (const r of L.rows) e.target.checked ? L.picked.add(r.id) : L.picked.delete(r.id); paint(); bar(); } });
-    const body = h('tbody'), more = btn('Show more', () => fetchRows(true), '', { hidden: true }), info = h('p', { class: 'soft small c-count' });
+    const body = h('tbody'), more = h('div', { class: 'c-loadmore soft small', hidden: true, text: 'Loading more...' }), info = h('p', { class: 'soft small c-count' });
     const table = h('table', { class: 'b-table c-table' }, h('thead', {}, h('tr', {}, ro ? null : h('th', { class: 'c-ck' }, all), h('th', { text: 'Product' }), h('th', { class: 'num', text: 'Sold in 12 months' }), h('th', { class: 'num', text: 'Price' }))), body);
     const bulk = h('div', { class: 'c-bulk', hidden: true });
     const box = h('div', { class: 'c-list' }, tabs, h('div', { class: 'c-lfilters' }, q, sub), info, table, more, bulk);
+    // Endless list: when the end of the list comes near the bottom of the screen, the next 50 load by themselves.
+    const seen = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) next(); }, { rootMargin: '0px 0px 600px 0px' });
+    seen.observe(more);
+    function next() { if (!box.isConnected) { if (L.rows.length) seen.disconnect(); return; } if (more.hidden || L.busy) return; fetchRows(true); }
     L.box = box; L.reload = reload; L.setTabs = () => setTabs(); S.list = L;
     const cn = () => n ? I().by.get(n.id) || n : null;
     function setTabs() {
@@ -319,15 +323,17 @@ export function initCats(X) {
     }
     const mode = () => n ? L.tab : cfg.mode;
     async function fetchRows(more_, quiet) {
+      if (more_ && L.busy) return;
       const mine = ++L.asked, from = more_ ? L.rows.length : 0, limit = quiet && !more_ ? Math.min(200, Math.max(50, L.rows.length)) : 50;
       let anchor = null, focus = null;
       if (quiet && !more_) { anchor = [...body.children].filter(t => t.dataset.id && t.getBoundingClientRect().bottom > 80).slice(0, 12).map(t => ({ id: t.dataset.id, top: t.getBoundingClientRect().top }));
         const a = document.activeElement; if (a && body.contains(a)) focus = { id: a.closest('tr')?.dataset.id, ck: a.matches('input') }; }
       if (!more_ && !quiet) { fill(body, h('tr', {}, h('td', { colspan: 4, class: 'soft', text: 'Loading...' }))); info.textContent = ''; }
       if (n && L.tab === 'match' && !cn().words.trim()) { fill(body, h('tr', {}, h('td', { colspan: 4, class: 'soft c-hint', text: 'Type the words that are in the names of its products above (for example pen, gel pen), press Save words, and the products they find show here, ready to add.' }))); more.hidden = true; return; }
-      try {
+      L.busy = !!more_; try {
         const r = await rpc('cat_products', { p_kind: S.kind, p_mode: mode(), p_node: n ? n.id : cfg.odoo ?? null, p_sub: L.sub, p_q: L.q, p_sort: 'sold', p_from: from, p_limit: limit });
         if (mine !== L.asked || !box.isConnected) return;
+        if (more_) { const have = new Set(L.rows.map(x => x.id)); r.rows = r.rows.filter(x => !have.has(x.id)); }
         L.count = r.count; L.rows = more_ ? [...L.rows, ...r.rows] : r.rows;
         if (!more_ && !quiet) L.picked.clear(); else if (quiet) { const here = new Set(r.rows.map(x => x.id)); for (const id of [...L.picked]) if (!here.has(id)) L.picked.delete(id); }
         const rows = r.rows.map(row);
@@ -336,7 +342,10 @@ export function initCats(X) {
         if (anchor?.length) { for (const a of anchor) { const tr = [...body.children].find(t => t.dataset.id === a.id); if (tr) { scrollBy(0, tr.getBoundingClientRect().top - a.top); break; } } }
         if (focus?.id) { const tr = [...body.children].find(t => t.dataset.id === focus.id); (focus.ck ? tr?.querySelector('input') : tr?.querySelector('.c-pname'))?.focus({ preventScroll: true }); }
         more.hidden = L.rows.length >= r.count; all.checked = false; bar();
-      } catch (e) { if (mine === L.asked) fill(body, h('tr', {}, h('td', { colspan: 4, class: 'error', text: e.message }))); }
+        L.busy = false; if (!more.hidden) requestAnimationFrame(() => { if (more.getBoundingClientRect().top < innerHeight + 600) next(); });
+      } catch (e) { if (mine !== L.asked) return; L.busy = false;
+        if (more_) { more.hidden = true; body.append(h('tr', {}, h('td', { colspan: 4, class: 'error' }, e.message + ' ', btn('Try again', ev => { ev.target.closest('tr').remove(); more.hidden = false; fetchRows(true); }, 'c-mini')))); }
+        else fill(body, h('tr', {}, h('td', { colspan: 4, class: 'error', text: e.message }))); }
     }
     function say() {
       info.textContent = num(L.count) + (L.count === 1 ? ' product' : ' products') + (L.q ? ' match \u201c' + L.q + '\u201d' : '') + (mode() === 'match' ? ' have its words but are not in it' : '') + '. Best sellers first.';
@@ -353,7 +362,7 @@ export function initCats(X) {
         else { L.rows = L.rows.filter(r => r.id !== id); L.count = Math.max(0, L.count - 1); tr.classList.add('c-gone'); setTimeout(() => tr.remove(), 260); }
       }
       all.checked = false; bar(); say(); more.hidden = L.rows.length >= L.count;
-      if (L.count > L.rows.length && L.rows.length < 15) setTimeout(() => fetchRows(true), 300);
+      if (L.count > L.rows.length) setTimeout(() => { if (more.getBoundingClientRect().top < innerHeight + 600) next(); }, 300);
       else if (!L.count) setTimeout(() => fetchRows(false, true), 300);
     };
     function row(p) {
@@ -498,12 +507,18 @@ export function initCats(X) {
     return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('Could not make the photo.')), 'image/jpeg', .9));
   }
   async function history() {
-    const list = h('ul', { class: 'h-list c-log' }, h('li', { class: 'soft', text: 'Loading...' })), more = btn('Show more', null, '', { hidden: true }); let rows = [];
+    const list = h('ul', { class: 'h-list c-log' }, h('li', { class: 'soft', text: 'Loading...' })), more = h('li', { class: 'soft small', hidden: true, text: 'Loading more...' }); let rows = [], busy = false;
     const draw = r => fill(list, ...(r.length ? r.map(l => h('li', { class: 'c-logrow' + (l.undone ? ' c-undone' : '') }, h('span', {}, h('strong', { text: l.what }), h('small', { text: who(l.by) + ' \u00b7 ' + X.dt(l.at) + (l.undone ? ' \u00b7 undone by ' + who(l.undone_by) : '') })),
       l.can && !l.undone ? btn('Undo', async () => { dlg.close(); await undo(l.id); }, 'c-mini') : null)) : [h('li', { class: 'soft', text: 'Nothing changed yet.' })]));
-    const get = async () => { try { const r = await rpc('cat_log_list', { p_kind: S.kind, p_from: rows.length }); rows = [...rows, ...r]; draw(rows); more.hidden = r.length < 40; } catch (e) { fill(list, h('li', { class: 'error', text: e.message })); } };
-    more.onclick = get;
-    open(dlg, 'History: ' + KIND[S.kind].name, h('p', { class: 'soft', text: 'Every change, newest first. Undo works when nothing in it was changed again after.' }), list, more); get();
+    // Endless list here too: the next 40 load when the end comes into view.
+    const near = () => { if (more.hidden || !more.isConnected) return false; return more.getBoundingClientRect().top < dlg.getBoundingClientRect().bottom + 300; };
+    const get = async () => { if (busy || !dlg.open || (rows.length && more.hidden)) return; busy = true;
+      try { const r = await rpc('cat_log_list', { p_kind: S.kind, p_from: rows.length }); const have = new Set(rows.map(x => x.id)); rows = [...rows, ...r.filter(x => !have.has(x.id))]; draw(rows); more.hidden = r.length < 40; list.append(more); }
+      catch (e) { fill(list, h('li', { class: 'error', text: e.message })); more.hidden = true; } finally { busy = false; }
+      if (near()) get(); };
+    const onScroll = () => { if (near()) get(); };
+    dlg.addEventListener('scroll', onScroll, { passive: true }); dlg.addEventListener('close', () => dlg.removeEventListener('scroll', onScroll), { once: true });
+    open(dlg, 'History: ' + KIND[S.kind].name, h('p', { class: 'soft', text: 'Every change, newest first. Undo works when nothing in it was changed again after.' }), list); get();
   }
   function forOdoo() {
     const c = changes(), sec = (title, items, line) => items.length ? h('div', { class: 'c-chg' }, h('h3', { text: title + ' (' + items.length + ')' }), h('ul', {}, ...items.slice(0, 40).map(i => h('li', { text: line(i) })), items.length > 40 ? h('li', { class: 'soft', text: 'and ' + (items.length - 40) + ' more' }) : null)) : null;
