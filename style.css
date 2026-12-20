@@ -278,3 +278,12 @@ main img,dialog#item img{cursor:zoom-in}#found-list img,#copies img{cursor:point
 .d-bars{display:flex;align-items:flex-end;gap:3px;height:130px;padding-top:6px}.d-bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;min-width:0}.d-bar i{display:block;width:100%;background:#e8a07f;border-radius:3px 3px 0 0}.d-bar small{font-size:10px;color:var(--soft);height:14px}
 .sl-pick{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:flex-end}.sl-periods{display:flex;gap:6px;flex-wrap:wrap}.sl-periods button[aria-pressed=true]{border-color:var(--coral,#c9474a);font-weight:600}.sl-pick label{font-size:13px;display:flex;gap:4px;align-items:center}.sl-pick input{min-height:36px}
 @media(max-width:1100px){.d-money{grid-template-columns:repeat(2,1fr)}.d-tile.big{grid-column:1/-1}.d-cols{grid-template-columns:1fr}}
+
+/* v72: best sellers buttons, what we did */
+.d-cardhead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}.d-cardhead h3{margin:0!important}
+.d-seg{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}.d-cardhead .d-seg{margin:0}.d-seg button{min-height:30px;padding:3px 10px;font-size:13px;border-radius:999px}.d-seg button[aria-pressed=true]{background:#fbe3d6;border-color:var(--coral,#c9474a);font-weight:600}
+.d-rank{counter-reset:r}.d-rank li{counter-increment:r}.d-rank li::before{content:counter(r);min-width:22px;color:var(--soft);font-weight:600}.d-rank li{justify-content:flex-start}
+.d-feed{max-height:430px;overflow:auto;padding-right:4px}.d-feed h4{margin:8px 0 2px;font-size:12px;color:var(--soft);text-transform:uppercase;letter-spacing:.04em;position:sticky;top:0;background:#fff}
+.d-fi{padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}.d-fh{display:flex;gap:6px;align-items:baseline}.d-fh span{flex:1;min-width:0}.d-fh small{color:var(--soft);font-size:12px}
+.d-fi ul{list-style:none;margin:2px 0 0;padding:0 0 0 2px}.d-fi li{font-size:13px;color:#555;padding:1px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.d-fi li.go{cursor:pointer}.d-fi li.go:hover{text-decoration:underline}.d-fi li small{color:var(--soft)}.d-fi li.more{color:var(--coral,#c9474a);cursor:pointer}
+.d-more{margin:8px 0 2px;width:100%}

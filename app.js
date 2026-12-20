@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=71';
-import { initCats } from './cats.js?v=71';
-import { till } from './till.js?v=71';
+import { details, missing, label, barcodeKind } from './details.js?v=72';
+import { initCats } from './cats.js?v=72';
+import { till } from './till.js?v=72';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -794,6 +794,49 @@ function moneyTiles(box, s, tills, label, open) {
   box.replaceChildren(tile('All shops', all, s.prev_total, null, true), ...[1, 2, 3, 4].map(id => { const x = s.shops.find(y => y.shop === id); return tile(SHOP_NAME[id], x ? { ...x } : { shop: id }, x?.prev ?? null, T[id]); }));
 }
 const itemRow = (it, line) => { const li = hit(el('li', null, 'go'), () => openItem(it.id)), t = el('span'); t.append(el('strong', it.name), el('small', line)); li.append(t); return li; };
+// Best sellers tile: period and order buttons (kept in this browser), exact sums from public.sales_items (rpc top_sellers).
+const TOPW = [['today', 'Today'], ['week', '7 days'], ['month', 'This month'], ['year', 'This year'], ['all', 'All time']];
+let topPick = JSON.parse(localStorage.getItem('sunsik-top') || '{"when":"month","by":"rs"}');
+const topRange = w => { const t = muDay(); return w === 'today' ? [t, t] : w === 'week' ? [addDays(t, -6), t] : w === 'month' ? [t.slice(0, 8) + '01', t] : w === 'year' ? [t.slice(0, 5) + '01-01', t] : ['2000-01-01', t]; };
+const seg = (box, opts, cur, go) => box.replaceChildren(...opts.map(([k, t]) => { const b = el('button', t); b.type = 'button'; b.setAttribute('aria-pressed', k === cur); b.onclick = () => go(k); return b; }));
+const genLine = g => g && +g.rs ? rs(g.rs) + ' was rung up on the general "1. Sales" button (no product), not counted here.' : '';
+function topList(box, items, by) { box.replaceChildren(...(items.length ? items.map(x => itemRow(x, by === 'qty' ? num(x.qty) + ' sold \u00b7 ' + rs(x.rs) : rs(x.rs) + ' \u00b7 ' + num(x.qty) + ' sold')) : [el('li', 'Nothing sold.', 'soft')])); }
+async function topCard() {
+  const go = o => { Object.assign(topPick, o); localStorage.setItem('sunsik-top', JSON.stringify(topPick)); topCard(); };
+  seg($('d-top-when'), TOPW, topPick.when, k => go({ when: k })); seg($('d-top-by'), [['rs', 'Rs'], ['qty', 'Number sold']], topPick.by, k => go({ by: k }));
+  const [a, z] = topRange(topPick.when), want = JSON.stringify(topPick);
+  try { const t = await rpc('top_sellers', { p_from: a, p_to: z, p_by: topPick.by, p_limit: 10 }); if (want !== JSON.stringify(topPick)) return;
+    topList($('d-top'), t.items, topPick.by); $('d-top-gen').textContent = genLine(t.general) + (topPick.when === 'all' && t.first ? (genLine(t.general) ? ' ' : '') + 'Since ' + dt(t.first) + '.' : ''); }
+  catch (e) { $('d-top').replaceChildren(el('li', e.message, 'soft')); }
+}
+// "What we did" tile: every change Yash and Tisha made on the site (history + categories), newest first; runs of the same action are grouped.
+const FEED = { approve: 'Approved', needs_photo: 'Sent for a photo', photo: 'Added a photo', skip: 'Skipped', reopen: 'Opened again', suggest_archive: 'Suggested to archive', dup_different: 'Marked as not the same', dup_same: 'Decided the same (merge)', merge: 'Decided a duplicate', edit: 'Edited',
+  price_barcode: 'Changed price or barcode', odoo_name: 'Sent names to Odoo', odoo_photo: 'Sent photos to Odoo', odoo_archive: 'Archived in Odoo', odoo_change: 'Changed in Odoo', odoo_move: 'Moved in Odoo', odoo_price: 'Sent prices to Odoo', odoo_stock: 'Sent stock counts to Odoo', cat_pos: 'Till buttons', cat_product: 'Product categories', cat_both: 'Categories' };
+let feedWho = null, feedRows = [], feedEnd = false;
+async function feedCard(more) {
+  seg($('d-feed-who'), [['', 'Both'], ...Object.entries(members)], feedWho || '', k => { feedWho = k || null; feedCard(); });
+  if (!more) { feedRows = []; feedEnd = false; }
+  const want = feedWho;
+  try { const r = await rpc('team_feed', { p_who: feedWho, p_before: more ? feedRows.at(-1)?.at : null, p_limit: 60 }); if (want !== feedWho) return; feedRows.push(...r.rows); feedEnd = r.rows.length < 60; }
+  catch (e) { $('d-feed').replaceChildren(el('p', e.message, 'soft')); return; }
+  const groups = []; for (const x of feedRows) { if (/^before_restart/.test(x.what)) continue; const g = groups.at(-1);
+    if (g && g.who === x.who && g.what === x.what && x.kind === 'product' && Math.abs(Date.parse(g.last) - Date.parse(x.at)) < 120e3) { g.rows.push(x); g.last = x.at; } else groups.push({ who: x.who, what: x.what, kind: x.kind, at: x.at, last: x.at, rows: [x] }); }
+  const box = $('d-feed'), out = []; let day = '';
+  for (const g of groups) {
+    const d = muDay(Date.parse(g.at)); if (d !== day) { day = d; out.push(el('h4', d === muDay() ? 'Today' : d === addDays(muDay(), -1) ? 'Yesterday' : dayName(d))); }
+    const time = new Date(Date.parse(g.at) + 4 * 36e5).toISOString().slice(11, 16), row = el('div', null, 'd-fi'), top = el('div', null, 'd-fh');
+    top.append(el('b', members[g.who] || 'Someone'), el('span', g.kind === 'cat' ? (FEED[g.what] || 'Categories') + ': ' + g.rows[0].detail : (FEED[g.what] || g.what) + (g.rows.length > 1 ? ' \u00b7 ' + num(g.rows.length) + ' products' : '')), el('small', time));
+    row.append(top);
+    if (g.kind === 'product') { const ul = el('ul'), show1 = (x) => { const li = hit(el('li', null, 'go'), () => openItem(x.id)); li.append(el('span', x.name)); if (x.what === 'price_barcode' || (x.detail && /^(Upload button)/.test(x.detail) === false && g.rows.length === 1 && x.detail)) li.append(el('small', ' \u00b7 ' + x.detail)); return li; };
+      g.rows.slice(0, 3).forEach(x => ul.append(show1(x)));
+      if (g.rows.length > 3) { const m = el('li', 'and ' + num(g.rows.length - 3) + ' more', 'more'); hit(m, () => { m.remove(); g.rows.slice(3).forEach(x => ul.append(show1(x))); }); ul.append(m); }
+      row.append(ul); }
+    out.push(row);
+  }
+  if (!out.length) out.push(el('p', 'Nothing yet.', 'soft'));
+  if (!feedEnd) { const b = el('button', 'Show older', 'd-more'); b.type = 'button'; b.onclick = () => { b.disabled = true; feedCard(true); }; out.push(b); }
+  const keep = more ? box.scrollTop : 0; box.replaceChildren(...out); box.scrollTop = keep;
+}
 async function home() {
   const me = members[session?.user] || '', hr = new Date().getHours(), today = muDay();
   $('h-hello').textContent = (hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + (me ? ', ' + me : '');
@@ -808,12 +851,12 @@ async function home() {
     if (canMoney) {
       const s = await rpc('sales_range', { p_from: today, p_to: today }).catch(() => null);
       if (s) { moneyTiles($('d-money'), s, tills, 'last ' + new Date(s.prev_from + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' }), shop => openSales({ from: today, to: today, shop }));
-        $('d-top').replaceChildren(...(s.top.length ? s.top.slice(0, 8).map(([id, name, q, v]) => itemRow({ id, name }, num(q) + ' sold \u00b7 ' + rs(v))) : [el('li', 'No sales yet today.', 'soft')])); }
+        topCard(); }
     }
     const ch = (d.changes?.day === today ? d.changes.list : []).filter(c => !c.ours);
     $('d-changes').replaceChildren(...(ch.length ? ch.slice(0, 12).map(c => { const li = c.id ? hit(el('li', null, 'go'), () => openItem(c.id)) : el('li'), t = el('span'); t.append(el('strong', c.name), el('small', c.detail + ' \u00b7 ' + c.by + ', ' + c.at.slice(11))); li.append(t); return li; }) : [el('li', 'Nothing changed by the workers today.', 'soft')]), ...(ch.length > 12 ? [el('li', 'And ' + (ch.length - 12) + ' more.', 'soft')] : []));
   };
-  await draw();
+  await draw(); feedCard();
   const [cs, yp, h] = await Promise.all([csP, ypP, hP]); if (yp) syncBadge(yp.counts);
   if (h) { const k = h.kinds || {}, n = x => k[x] || 0, left = n('check') + n('unused') + n('shelf');
     const todo = [['Waiting to upload to Odoo', yp ? syncTotal(yp.counts) : 0, () => { yView = 'wait'; tab('sync'); }], ['Quick check', h.quick, () => tab('quick')], ['Duplicates to decide', h.dups, () => tab('dups')], ['Not cleaned yet', left - h.quick, () => openBrowse({ kind: 'check', q: '' })], ['Need a photo', n('photo'), () => openBrowse({ kind: 'photo', q: '' })],
@@ -852,8 +895,8 @@ async function salesPage() {
   const cash = (sh ? [sh] : s.shops).flatMap(x => x.cashiers.map(c => [c[0], c[1], c[2], SHOP_NAME[x.shop]]));
   const C = {}; for (const [n, k, v, shop] of cash) { const c = C[n] ||= [0, 0, new Set()]; c[0] += k; c[1] += +v; c[2].add(shop); }
   $('sl-cashiers').replaceChildren(...Object.entries(C).sort((a, b) => b[1][1] - a[1][1]).map(([n, [k, v, shops]]) => { const li = el('li', null, 'row'), t = el('span'); t.append(el('strong', n), el('small', [...shops].join(', '))); li.append(t, el('b', num(k) + ' \u00b7 ' + rs(v))); return li; }));
-  const top = sh ? sh.top : s.top;
-  $('sl-top').replaceChildren(...(top.length ? top.slice(0, 20).map(([id, name, q, v]) => itemRow({ id, name }, num(q) + ' sold \u00b7 ' + rs(v))) : [el('li', 'Nothing sold.', 'soft')]));
+  const tp = await rpc('top_sellers', { p_from: sl.from, p_to: sl.to, p_shop: sl.shop, p_limit: 20 }).catch(() => ({ items: [] }));
+  topList($('sl-top'), tp.items, 'rs'); $('sl-top-gen').textContent = genLine(tp.general);
 }
 $('sl-go').onclick = () => { const a = $('sl-from').value, z = $('sl-to').value || a; if (!a) return; openSales({ from: a <= z ? a : z, to: a <= z ? z : a }); };
 let bKind = '', bRows = [], bAsked = 0;
