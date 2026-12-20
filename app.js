@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=68';
-import { initCats } from './cats.js?v=68';
-import { till } from './till.js?v=68';
+import { details, missing, label, barcodeKind } from './details.js?v=69';
+import { initCats } from './cats.js?v=69';
+import { till } from './till.js?v=69';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -233,7 +233,7 @@ async function next() {
     product = p; lastKeep = Date.now();
     $('price').textContent = p.price == null ? 'Not set' : 'Rs ' + Number(p.price).toFixed(2); const own = barcodeKind(p.barcode) === 'inhouse'; $('code').textContent = p.barcode ? p.barcode + (own ? ' (in-house code)' : '') : 'None';
     $('google').hidden = !p.barcode || own; $('google').href = 'https://www.google.com/search?q=' + encodeURIComponent(p.barcode || ''); $('gimg').href = 'https://www.google.com/search?udm=2&q=' + encodeURIComponent([own ? '' : p.barcode, sugg[0]?.name || p.old_name].filter(Boolean).join(' '));
-    $('sales').replaceChildren(...(p.info ? pairs([['Sold in 12 months', p.info.q12 || 0], ['Stock in Odoo', p.info.stock || 0], ['Sold in all', p.info.all || 0], ['Added to Odoo', p.info.made ? when(p.info.made) : 'Not known'], ['Last sold', p.info.last ? when(p.info.last) + ' at ' + p.info.last.slice(11) + ' (' + ago(p.info.last) + ')' : 'Never'], ...(p.info.last ? [['Sold at', p.info.shop + ', for ' + money(p.info.paid)]] : [])]) : [])); lookAlikes(p);
+    $('r-sales').replaceChildren(...(p.info ? pairs([['Sold in 12 months', p.info.q12 || 0], ['Stock in Odoo', p.info.stock || 0], ['Sold in all', p.info.all || 0], ['Added to Odoo', p.info.made ? when(p.info.made) : 'Not known'], ['Last sold', p.info.last ? when(p.info.last) + ' at ' + p.info.last.slice(11) + ' (' + ago(p.info.last) + ')' : 'Never'], ...(p.info.last ? [['Sold at', p.info.shop + ', for ' + money(p.info.paid)]] : [])]) : [])); lookAlikes(p);
     const from = (p.skipped_by || []).filter(id => id !== session.user); show('passed', from.length > 0); $('passed').textContent = from.length ? (members[from.at(-1)] || 'Someone') + ' skipped this one and passed it to you.' : '';
     $('note').value = ''; document.querySelector('details').open = false;
     const choice = (title, name, use) => {
@@ -693,15 +693,15 @@ async function archiveList(more) {
 }
 $('a-more').onclick = () => archiveList(true); $('a-find').oninput = () => { clearTimeout(archiveList.t); archiveList.t = setTimeout(archiveList, 350); }; 
 const NAV = { now: null, first: true }; // Chrome Back/Forward (see navPush at the end)
-const TABS = ['home', 'browse', 'cats', 'review', 'quick', 'dups', 'skipped', 'stock', 'archive', 'sync'], WORK = ['review', 'quick', 'dups', 'skipped'];
+const TABS = ['home', 'sales', 'browse', 'cats', 'review', 'quick', 'dups', 'skipped', 'stock', 'archive', 'sync'], WORK = ['review', 'quick', 'dups', 'skipped'];
 function tab(which, fromBack) {
   if (!TABS.includes(which)) which = 'home'; sessionStorage.setItem('sunsik-at', which); if (which !== 'dups') fromReview = false; closeMenus();
   if (which !== 'quick' && quick.length) { quick = []; show('q-page', false); rpc('leave_quick').catch(() => {}); }
   for (const t of TABS) { show(t, t === which); t === which ? $('tab-' + t).setAttribute('aria-current', 'page') : $('tab-' + t).removeAttribute('aria-current'); }
   WORK.includes(which) ? $('work-btn').setAttribute('aria-current', 'page') : $('work-btn').removeAttribute('aria-current');
-  scrollTo(0, 0); refreshCounts();
+  scrollTo(0, 0); refreshCounts(); if (!tab.money) { tab.money = true; rpc('dashboard_live').then(d => { canMoney = !!d?.money; show('tab-sales', canMoney); }).catch(() => { tab.money = false; }); }
   if (!fromBack) navPush(which === 'cats' ? { tab: 'cats', ...cats.where() } : { tab: which });
-  if (which === 'home') home(); else if (which === 'browse') browse(); else if (which === 'quick') nextQuick(); else if (which === 'dups') nextDup(); else if (which === 'skipped') skipped(); else if (which === 'stock') stockList(); else if (which === 'archive') archiveList(); else if (which === 'cats') cats.show(); else if (which === 'sync') syncList(); else if (!product) next();
+  if (which === 'home') home(); else if (which === 'sales') salesPage(); else if (which === 'browse') browse(); else if (which === 'quick') nextQuick(); else if (which === 'dups') nextDup(); else if (which === 'skipped') skipped(); else if (which === 'stock') stockList(); else if (which === 'archive') archiveList(); else if (which === 'cats') cats.show(); else if (which === 'sync') syncList(); else if (!product) next();
 }
 async function start() {
   show('login', !session); show('nav', !!session); show('search', !!session); for (const t of TABS) show(t, false); quick = []; product = dup = null;
@@ -765,47 +765,98 @@ const pic = (url, cls) => { if (!/^https:\/\//.test(url || '')) return el('span'
 const kindTag = k => el('span', KINDS[k]?.[0] || k, 'tag k-' + k);
 const hit = (node, go) => { node.tabIndex = 0; node.onclick = go; node.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }; return node; };
 
+// Dashboard (v69, was Home): what is happening in the shops today. Money (sales tiles, Sales page) only for members with money = true.
+// Live numbers: edge function odoo-sales (read only, asks Odoo at most every 3 minutes) fills sales_days and odoo_live; the page reads
+// rpc sales_range (money) and dashboard_live (tills, worker changes, restock).
+const SALES_FN = '/functions/v1/odoo-sales', SHOP_NAME = { 1: 'Indira Gandhi Rd', 2: 'Anand Square', 3: '9th Mille', 4: '8th Mille' };
+const muDay = (ms = Date.now()) => new Date(ms + 4 * 36e5).toISOString().slice(0, 10), addDays = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+const rs = v => 'Rs ' + Math.round(Number(v) || 0).toLocaleString('en-GB'), dayName = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+const payOf = p => { const o = { cash: 0, juice: 0, other: [] }; for (const [k, v] of Object.entries(p || {})) { if (/^cash/i.test(k)) o.cash += v; else if (/juice/i.test(k)) o.juice += v; else if (v) o.other.push([k, v]); } return o; };
+let canMoney = false, salesBusy = null;
+async function salesRefresh(force) {   // ask the service; it answers from our tables when Odoo was read less than 3 minutes ago
+  if (!canMoney) return null; if (salesBusy) return salesBusy;
+  salesBusy = api(SALES_FN, { method: 'POST', body: JSON.stringify({ force: !!force }), slow: true }).finally(() => { salesBusy = null; }); return salesBusy;
+}
+function vsLine(now, prev, label) { if (prev == null) return el('small', 'Nothing on ' + label, 'soft'); const d = prev ? Math.round((now - prev) / Math.abs(prev) * 100) : 0; const s = el('small', (d >= 0 ? '\u25b2 ' : '\u25bc ') + Math.abs(d) + '% vs ' + label + ' (' + rs(prev) + ')', d >= 0 ? 'up' : 'down'); return s; }
+// Money tiles: all shops, then each shop (with its till).
+function moneyTiles(box, s, tills, label, open) {
+  const all = { total: 0, orders: 0, refunds: 0, pay: {} }; for (const x of s.shops) { all.total += +x.total; all.orders += x.orders; all.refunds += x.refunds; for (const [k, v] of Object.entries(x.pay)) all.pay[k] = (all.pay[k] || 0) + +v; }
+  const tile = (title, x, prev, till, big) => {
+    const a = hit(el('article', null, 'd-tile' + (big ? ' big' : '')), () => open(x?.shop || null)), p = payOf(x?.pay), h = el('div', null, 'd-th');
+    h.append(el('h3', title)); if (till) h.append(el('span', till.open ? 'Till open' : 'Till closed', till.open ? 'd-open' : 'd-closed'));
+    a.append(h, el('p', rs(x?.total), 'd-big'));
+    const pays = el('p', null, 'd-pay'); pays.append(el('span', 'Cash '), el('b', rs(p.cash)), el('span', ' \u00b7 Juice '), el('b', rs(p.juice)), ...p.other.flatMap(([k, v]) => [el('span', ' \u00b7 ' + k + ' '), el('b', rs(v))])); a.append(pays);
+    a.append(el('small', (x?.orders ? num(x.orders) + (x.orders === 1 ? ' sale' : ' sales') : 'No sales') + (x?.refunds ? ' \u00b7 ' + x.refunds + ' refund' + (x.refunds > 1 ? 's' : '') : '') + (x?.first_at && s.from === s.to ? ' \u00b7 ' + x.first_at + '\u2013' + x.last_at : '') + (till?.open && till.since ? ' \u00b7 opened ' + till.since.slice(11) + (till.by ? ' by ' + till.by : '') : '')));
+    a.append(vsLine(+(x?.total || 0), prev, label)); return a;
+  };
+  const T = {}; for (const t of tills || []) T[t.shop] = t;
+  box.replaceChildren(tile('All shops', all, s.prev_total, null, true), ...[1, 2, 3, 4].map(id => { const x = s.shops.find(y => y.shop === id); return tile(SHOP_NAME[id], x ? { ...x } : { shop: id }, x?.prev ?? null, T[id]); }));
+}
+const itemRow = (it, line) => { const li = hit(el('li', null, 'go'), () => openItem(it.id)), t = el('span'); t.append(el('strong', it.name), el('small', line)); li.append(t); return li; };
 async function home() {
-  const csP = rpc('cat_summary').catch(() => null), ypP = rpc('odoo_pending', { p_type: 'none', p_from: 0 }).catch(() => null);
-  let h; try { h = await rpc('home'); } catch (e) { $('h-sub').textContent = e.message; return; }
-  const cs = await csP, yp = await ypP; if (yp) syncBadge(yp.counts);
-  if ($('home').hidden) return;
-  const k = h.kinds || {}, n = x => k[x] || 0, me = members[session?.user] || '', hr = new Date().getHours();
+  const me = members[session?.user] || '', hr = new Date().getHours(), today = muDay();
   $('h-hello').textContent = (hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + (me ? ', ' + me : '');
-  const job = n('done') + n('photo') + n('check') + n('unused') + n('shelf'), named = n('done') + n('photo'), left = n('check') + n('unused') + n('shelf');
-  $('h-sub').textContent = 'Our job is every active product in Odoo: ' + num(job) + ' to clean. All numbers here are live.';
-  $('h-data').textContent = 'Sales and stock from the Odoo backup of 18 Dec 2026';
-  $('h-names').textContent = pct(named, job); $('h-names-bar').style.width = named / job * 100 + '%';
-  $('h-names-sub').textContent = num(named) + ' of ' + num(job) + ' have a checked name. ' + (job - named ? num(job - named) + ' still to check.' : 'Nothing left to check.');
-  $('h-photos').textContent = pct(n('done'), job); $('h-photos-bar').style.width = n('done') / job * 100 + '%';
-  $('h-photos-sub').textContent = num(n('done')) + ' of ' + num(job) + ' are fully done. ' + num(n('photo')) + ' still need a photo, mostly bags and local books.';
-  const todo = [['Quick check', h.quick, () => tab('quick')], ['Not cleaned yet', left - h.quick, () => openBrowse({ kind: 'check', q: '' })], ['Duplicates to decide', h.dups, () => tab('dups')], ['Need a photo', n('photo'), () => openBrowse({ kind: 'photo', q: '' })], ['Rs 1, waiting for your OK', n('rs1'), () => { aGroup = 'rs1'; tab('archive'); }],
-    ['Waiting to upload to Odoo', yp ? syncTotal(yp.counts) : 0, () => { yView = 'wait'; tab('sync'); }], ['Not sorted: till buttons', cs?.pos?.none || 0, () => { cats.go('pos', 'none'); tab('cats'); }], ['Not sorted: product categories', cs?.product?.none || 0, () => { cats.go('product', 'none'); tab('cats'); }]].filter(t => t[1] > 0);
-  $('h-todo').replaceChildren(...(todo.length ? todo.map(([t, c, go]) => { const li = hit(el('li'), go); li.append(el('span', t), el('b', num(c))); return li; }) : [el('li', 'Nothing left to do. Well done.', 'soft')]));
-  catCard(cs);
-  $('h-all-sub').textContent = num(h.odoo) + ' products in Odoo: ' + num(h.active) + ' active and ' + num(n('archived')) + ' archived. Click a group to see its products.';
-  $('h-stack').replaceChildren(...ORDER.filter(x => n(x)).map(x => { const i = el('i', null, 'k-' + x); i.style.flexGrow = n(x); i.title = KINDS[x][0] + ': ' + num(n(x)); return i; }));
-  $('h-kinds').replaceChildren(...ORDER.filter(x => n(x)).map(x => { const b = el('button', null, 'kindbtn'); b.type = 'button'; const t = el('span'); t.append(el('i', null, 'dot k-' + x), el('strong', KINDS[x][0]), el('small', KINDS[x][1])); b.append(t, el('b', num(n(x)))); b.onclick = () => openBrowse({ kind: x, q: '' }); return b; }));
-  const today = Object.entries(h.today || {}).sort((a, b) => b[1] - a[1]).map(([id, c]) => el('li', (id === 'claude' ? 'Claude' : who(id)) + ': ' + num(c) + (c === 1 ? ' product' : ' products') + ' done'));
-  const busy = (h.busy || []).filter(b => b.by !== session?.user).map(b => el('li', who(b.by) + ' is working on ' + b.name, 'soft'));
-  $('h-today').replaceChildren(...(today.length || busy.length ? [...today, ...busy] : [el('li', 'Nothing done yet today.', 'soft')]));
-  $('h-recent').replaceChildren(...(h.recent || []).map(r => { const li = hit(el('li', null, 'go'), () => openItem(r.id)), t = el('span'); t.append(el('strong', r.name || ''), el('small', (ACTION[r.action] || r.action) + ' · ' + who(r.by) + ' · ' + ago(r.at))); li.append(t); return li; }));
-  const tile = (p, line) => { const li = hit(el('li'), () => openItem(p.id)); li.append(pic(p.image), el('strong', p.name), el('small', line)); return li; };
-  $('h-top').replaceChildren(...(h.top || []).map(p => tile(p, num(p.m1) + ' sold · ' + money(p.price))));
-  $('h-new').replaceChildren(...(h.newest || []).map(p => tile(p, 'Added ' + dt(p.made) + ' · ' + money(p.price))));
-  const sg = h.stock || {}, prob = [['minus', 'Below zero'], ['shop', 'Below zero in one shop'], ['odd', 'Numbers that look wrong'], ['service', 'Should have no stock'], ['still', 'Stock shown but not selling']].filter(x => sg[x[0]]);
-  $('h-stock').replaceChildren(...prob.map(([g, t]) => { const li = hit(el('li', null, 'go row'), () => { sGroup = g; $('s-find').value = ''; tab('stock'); }); li.append(el('span', t), el('b', num(sg[g]))); return li; }), ...(h.counted ? [el('li', num(h.counted) + ' products counted by you so far', 'soft')] : []));
+  const csP = rpc('cat_summary').catch(() => null), ypP = rpc('odoo_pending', { p_type: 'none', p_from: 0 }).catch(() => null), hP = rpc('home').catch(() => null);
+  let d; try { d = await rpc('dashboard_live'); } catch (e) { $('h-sub').textContent = e.message; return; }
+  canMoney = !!d?.money; show('tab-sales', canMoney); show('d-money', canMoney); show('d-topcard', canMoney);
+  const draw = async () => {
+    if ($('home').hidden) return;
+    $('h-sub').textContent = dayName(today) + ' \u00b7 ' + (d.tills_at ? 'Odoo read ' + ago(d.tills_at) : 'Not read from Odoo yet');
+    const tills = d.tills || [];
+    $('d-tills').replaceChildren(...tills.map(t => el('span', SHOP_NAME[t.shop] + ': ' + (t.open ? 'open' + (t.since ? ' since ' + t.since.slice(11) : '') : 'closed'), t.open ? 'd-open' : 'd-closed')));
+    if (canMoney) {
+      const s = await rpc('sales_range', { p_from: today, p_to: today }).catch(() => null);
+      if (s) { moneyTiles($('d-money'), s, tills, 'last ' + new Date(s.prev_from + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' }), shop => openSales({ from: today, to: today, shop }));
+        $('d-top').replaceChildren(...(s.top.length ? s.top.slice(0, 8).map(([id, name, q, v]) => itemRow({ id, name }, num(q) + ' sold \u00b7 ' + rs(v))) : [el('li', 'No sales yet today.', 'soft')])); }
+    }
+    const ch = (d.changes?.day === today ? d.changes.list : []).filter(c => !c.ours);
+    $('d-changes').replaceChildren(...(ch.length ? ch.slice(0, 12).map(c => { const li = c.id ? hit(el('li', null, 'go'), () => openItem(c.id)) : el('li'), t = el('span'); t.append(el('strong', c.name), el('small', c.detail + ' \u00b7 ' + c.by + ', ' + c.at.slice(11))); li.append(t); return li; }) : [el('li', 'Nothing changed by the workers today.', 'soft')]), ...(ch.length > 12 ? [el('li', 'And ' + (ch.length - 12) + ' more.', 'soft')] : []));
+    $('d-restock-n').textContent = d.restock_count ? num(d.restock_count) + ' in all' : '';
+    $('d-restock').replaceChildren(...((d.restock || []).length ? d.restock.slice(0, 8).map(p => itemRow(p, num(p.m1) + ' sold last month \u00b7 stock ' + whole(p.total || 0))) : [el('li', 'Nothing urgent.', 'soft')]));
+  };
+  await draw();
+  const [cs, yp, h] = await Promise.all([csP, ypP, hP]); if (yp) syncBadge(yp.counts);
+  if (h) { const k = h.kinds || {}, n = x => k[x] || 0, left = n('check') + n('unused') + n('shelf');
+    const todo = [['Waiting to upload to Odoo', yp ? syncTotal(yp.counts) : 0, () => { yView = 'wait'; tab('sync'); }], ['Quick check', h.quick, () => tab('quick')], ['Duplicates to decide', h.dups, () => tab('dups')], ['Not cleaned yet', left - h.quick, () => openBrowse({ kind: 'check', q: '' })], ['Need a photo', n('photo'), () => openBrowse({ kind: 'photo', q: '' })],
+      ['Not sorted in a category', (cs?.pos?.none || 0) + (cs?.product?.none || 0), () => { cats.go('pos', 'none'); tab('cats'); }], ['Rs 1, waiting for your OK', n('rs1'), () => { aGroup = 'rs1'; tab('archive'); }]].filter(t => t[1] > 0);
+    $('h-todo').replaceChildren(...(todo.length ? todo.map(([t, c, go]) => { const li = hit(el('li'), go); li.append(el('span', t), el('b', num(c))); return li; }) : [el('li', 'Nothing left to do. Well done.', 'soft')])); }
+  if (canMoney) { try { const r = await salesRefresh(); if (r && !r.cached) { d = await rpc('dashboard_live'); await draw(); } } catch (e) { $('h-sub').textContent += ' \u00b7 ' + e.message; } }
 }
+$('h-refresh').onclick = async () => { const b = $('h-refresh'); b.disabled = true; try { await salesRefresh(true); } catch (e) { toast(e.message); } b.disabled = false; home(); if (!$('sales').hidden) salesPage(); };
 
-// Home: how far the categories are (our plan, not in Odoo yet).
-function catCard(cs) {
-  const box = $('h-cats'); box.hidden = !cs; if (!cs) return;
-  const line = (k, title) => { const s = cs[k], done = s.total - s.none, li = hit(el('div', null, 'h-catrow'), () => { cats.go(k, null); tab('cats'); }), bar = el('div', null, 'track'), i = el('i'); i.style.width = (s.total ? done / s.total * 100 : 0) + '%'; bar.append(i);
-    const t = el('div'); t.append(el('strong', title), el('small', s.groups + ' groups, ' + s.subs + ' sub-categories \u00b7 ' + (s.none ? num(s.none) + ' not sorted yet' : 'every product sorted')));
-    li.append(t, el('b', pct(done, s.total)), bar); return li; };
-  const last = [cs.pos?.last, cs.product?.last].filter(Boolean).sort((a, b) => b.at.localeCompare(a.at))[0];
-  box.replaceChildren(el('h3', 'Categories (our plan, not in Odoo yet)'), line('pos', 'Till buttons'), line('product', 'Product categories'), ...(last ? [el('p', 'Latest: ' + last.what + ' \u00b7 ' + who(last.by) + ' \u00b7 ' + ago(last.at), 'soft small')] : []));
+// Sales page (money only): a day or a period, per shop, by hour, per day, cashiers, best sellers.
+let sl = { from: muDay(), to: muDay(), shop: null };
+const PERIODS = [['today', 'Today', () => [muDay(), muDay()]], ['yest', 'Yesterday', () => [addDays(muDay(), -1), addDays(muDay(), -1)]], ['week', 'Last 7 days', () => [addDays(muDay(), -6), muDay()]],
+  ['month', 'This month', () => [muDay().slice(0, 8) + '01', muDay()]], ['lmonth', 'Last month', () => { const f = addDays(muDay().slice(0, 8) + '01', -1).slice(0, 8) + '01'; return [f, addDays(muDay().slice(0, 8) + '01', -1)]; }]];
+function openSales(o) { Object.assign(sl, o); if ($('sales').hidden) tab('sales'); else salesPage(); }
+function bars(box, data, label) {   // data = [[key, value, title]]
+  const max = Math.max(1, ...data.map(x => x[1])); box.replaceChildren(...data.map(([k, v, t]) => { const c = el('div', null, 'd-bar'), i = el('i'); i.style.height = Math.max(2, v / max * 100) + '%'; c.title = t || k + ': ' + rs(v); c.append(i, el('small', label(k))); return c; }));
 }
+async function salesPage() {
+  if (!canMoney) { const d = await rpc('dashboard_live').catch(() => null); canMoney = !!d?.money; show('tab-sales', canMoney); }
+  if (!canMoney) { $('sl-body').hidden = true; $('sl-msg').textContent = 'Only Yash and Tisha can see the sales.'; return; }
+  $('sl-from').value = sl.from; $('sl-to').value = sl.to; $('sl-msg').textContent = 'Loading...';
+  $('sl-periods').replaceChildren(...PERIODS.map(([k, t, f]) => { const b = el('button', t); b.type = 'button'; const [a, z] = f(); b.setAttribute('aria-pressed', a === sl.from && z === sl.to); b.onclick = () => openSales({ from: a, to: z }); return b; }));
+  if (sl.to >= addDays(muDay(), -1)) await salesRefresh().catch(e => toast(e.message));
+  let s; try { s = await rpc('sales_range', { p_from: sl.from, p_to: sl.to }); } catch (e) { $('sl-msg').textContent = e.message; return; }
+  const live = await rpc('dashboard_live').catch(() => null), one = sl.from === sl.to, days = (Date.parse(sl.to) - Date.parse(sl.from)) / 864e5 + 1;
+  $('sl-title').textContent = one ? dayName(sl.from) : dayName(sl.from) + ' to ' + dayName(sl.to);
+  $('sl-msg').textContent = s.updated_at ? 'Updated ' + ago(s.updated_at) + (one ? ' \u00b7 compared with ' + dayName(s.prev_from) : ' \u00b7 compared with the ' + days + ' days before') : 'No sales in this period.';
+  $('sl-body').hidden = false;
+  moneyTiles($('sl-tiles'), s, one && sl.from === muDay() ? live?.tills : null, one ? 'last ' + new Date(s.prev_from + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' }) : 'the period before', shop => { sl.shop = sl.shop === shop ? null : shop; salesPage(); });
+  [...$('sl-tiles').children].forEach((t, n) => t.classList.toggle('on', n > 0 && sl.shop === n));
+  const sh = sl.shop ? s.shops.find(x => x.shop === sl.shop) : null; $('sl-for').textContent = sl.shop ? SHOP_NAME[sl.shop] + ' (click it again for all shops)' : 'All shops';
+  const hours = Object.entries(s.hours).filter(([, v]) => v).sort(); const H = hours.length ? Array.from({ length: +hours.at(-1)[0] - +hours[0][0] + 1 }, (_, n) => String(+hours[0][0] + n).padStart(2, '0')) : [];
+  bars($('sl-hours'), H.map(h => [h, +(s.hours[h] || 0)]), h => h); show('sl-hours-card', !sl.shop && H.length > 0);
+  const byDay = {}; for (const [day, shop, t] of s.days) if (!sl.shop || shop === sl.shop) byDay[day] = (byDay[day] || 0) + +t;
+  bars($('sl-days'), Object.entries(byDay).map(([k, v]) => [k, v, dayName(k) + ': ' + rs(v)]), k => days > 31 ? '' : k.slice(8)); show('sl-days-card', !one);
+  const cash = (sh ? [sh] : s.shops).flatMap(x => x.cashiers.map(c => [c[0], c[1], c[2], SHOP_NAME[x.shop]]));
+  const C = {}; for (const [n, k, v, shop] of cash) { const c = C[n] ||= [0, 0, new Set()]; c[0] += k; c[1] += +v; c[2].add(shop); }
+  $('sl-cashiers').replaceChildren(...Object.entries(C).sort((a, b) => b[1][1] - a[1][1]).map(([n, [k, v, shops]]) => { const li = el('li', null, 'row'), t = el('span'); t.append(el('strong', n), el('small', [...shops].join(', '))); li.append(t, el('b', num(k) + ' \u00b7 ' + rs(v))); return li; }));
+  const top = sh ? sh.top : s.top;
+  $('sl-top').replaceChildren(...(top.length ? top.slice(0, 20).map(([id, name, q, v]) => itemRow({ id, name }, num(q) + ' sold \u00b7 ' + rs(v))) : [el('li', 'Nothing sold.', 'soft')]));
+}
+$('sl-go').onclick = () => { const a = $('sl-from').value, z = $('sl-to').value || a; if (!a) return; openSales({ from: a <= z ? a : z, to: a <= z ? z : a }); };
 let bKind = '', bRows = [], bAsked = 0;
 for (const [k, v] of Object.entries(SHOPS)) $('b-shop').append(new Option(v, k));
 function openBrowse(o = {}) { if ('kind' in o) bKind = o.kind; if ('q' in o) $('b-q').value = o.q; if ($('browse').hidden) tab('browse'); else browse(); }

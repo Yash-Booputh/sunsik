@@ -10,7 +10,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23f26b6e'/%3E%3Cpath d='M9 17l5 5 9-12' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=68">
+<link rel="stylesheet" href="style.css?v=69">
 </head>
 <body>
 <header>
@@ -21,7 +21,8 @@
     <div id="q-results" class="q-results" role="listbox" aria-label="Search results" hidden></div>
   </div>
   <nav id="nav" aria-label="Main" hidden>
-    <button id="tab-home" type="button">Home</button>
+    <button id="tab-home" type="button">Dashboard</button>
+    <button id="tab-sales" type="button" hidden>Sales</button>
     <button id="tab-browse" type="button">Products</button>
     <button id="tab-cats" type="button">Categories</button>
     <div class="menu">
@@ -62,7 +63,7 @@
         <div class="two"><a id="gimg" class="add find" target="_blank" rel="noopener noreferrer">Google Images</a><button id="add" class="add">Add photo</button><button id="recrop" class="add">Edit</button></div>
         <input id="file" type="file" accept="image/*" hidden>
         <p class="hint">Copy a photo or screenshot it, then press Ctrl+V here.</p>
-        <dl id="sales"></dl>
+        <dl id="r-sales"></dl>
       </div>
       <div class="facts">
         <dl id="main-facts"><dt>This product</dt><dd id="price"></dd><dt>Barcode</dt><dd id="code"></dd></dl>
@@ -90,23 +91,28 @@
   </section>
 
   <section id="home" hidden>
-    <div class="h-head"><div><h2 id="h-hello">Home</h2><p id="h-sub" class="soft"></p></div><p id="h-data" class="soft small"></p></div>
-    <div class="h-cards">
-      <article class="h-card"><h3>Names checked</h3><p class="h-num" id="h-names"></p><div class="track"><i id="h-names-bar"></i></div><p class="soft small" id="h-names-sub"></p></article>
-      <article class="h-card"><h3>Have a photo</h3><p class="h-num" id="h-photos"></p><div class="track"><i id="h-photos-bar"></i></div><p class="soft small" id="h-photos-sub"></p></article>
-      <article class="h-card"><h3>Still to do</h3><ul id="h-todo" class="h-todo"></ul></article>
+    <div class="h-head"><div><h2 id="h-hello">Dashboard</h2><p id="h-sub" class="soft"></p></div><button id="h-refresh" type="button">Refresh</button></div>
+    <p id="d-tills" class="d-tills"></p>
+    <div id="d-money" class="d-money" hidden></div>
+    <div class="d-cols">
+      <article class="h-card" id="d-topcard" hidden><h3>Best sellers today</h3><ul id="d-top" class="d-list"></ul></article>
+      <article class="h-card"><h3>Need to restock <span id="d-restock-n" class="soft small"></span></h3><p class="soft small">Sold last month, no stock left in any shop.</p><ul id="d-restock" class="d-list"></ul></article>
+      <article class="h-card"><h3>What the workers did in Odoo today</h3><ul id="d-changes" class="d-list"></ul></article>
+      <article class="h-card"><h3>To do</h3><ul id="h-todo" class="h-todo"></ul></article>
     </div>
-    <article id="h-cats" class="h-card h-catcard" hidden></article>
-    <h3 class="h-title">Where every Odoo product stands</h3>
-    <p class="soft small" id="h-all-sub"></p>
-    <div id="h-stack" class="stack" aria-hidden="true"></div>
-    <div id="h-kinds" class="h-kinds"></div>
-    <div class="h-cols">
-      <div><h3 class="h-title">Today</h3><ul id="h-today" class="h-list"></ul>
-        <h3 class="h-title">Latest changes</h3><ul id="h-recent" class="h-list"></ul></div>
-      <div><h3 class="h-title">Best sellers in the last month</h3><ul id="h-top" class="h-grid"></ul>
-        <h3 class="h-title">Newest in Odoo</h3><ul id="h-new" class="h-grid"></ul>
-        <h3 class="h-title">Stock problems</h3><ul id="h-stock" class="h-list"></ul></div>
+  </section>
+  <section id="sales" hidden>
+    <div class="h-head"><div><h2 id="sl-title">Sales</h2><p id="sl-msg" class="soft"></p></div>
+      <div class="sl-pick"><div id="sl-periods" class="sl-periods"></div><label>From <input type="date" id="sl-from"></label><label>to <input type="date" id="sl-to"></label><button id="sl-go" type="button">Show</button></div></div>
+    <div id="sl-body" hidden>
+      <div id="sl-tiles" class="d-money"></div>
+      <p class="soft small">Showing: <b id="sl-for"></b>. Click a shop to see only that shop.</p>
+      <div class="d-cols">
+        <article class="h-card" id="sl-hours-card"><h3>By hour</h3><div id="sl-hours" class="d-bars"></div></article>
+        <article class="h-card" id="sl-days-card"><h3>Per day</h3><div id="sl-days" class="d-bars"></div></article>
+        <article class="h-card"><h3>Cashiers</h3><ul id="sl-cashiers" class="d-list"></ul></article>
+        <article class="h-card"><h3>Best sellers</h3><ul id="sl-top" class="d-list"></ul></article>
+      </div>
     </div>
   </section>
   <section id="browse" hidden>
@@ -227,6 +233,6 @@
   <div class="bar"><button class="primary">Save</button><button type="button" id="pb-undo">Take back</button><button type="button" id="pb-close">Close</button></div></form>
 </dialog>
 <div id="toast" role="status" hidden><span id="toast-text"></span><button id="undo">Undo</button></div>
-<script src="app.js?v=68" type="module"></script>
+<script src="app.js?v=69" type="module"></script>
 </body>
 </html>
