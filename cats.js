@@ -87,7 +87,7 @@ export function initCats(X) {
       h('div', { class: 'c-acts' },
         btn(['Check-up ', h('b', { id: 'c-n-check', class: 'badge', hidden: true })], () => checkup(), 'c-act'),
         btn(['For Odoo ', h('b', { id: 'c-n-odoo', class: 'badge soft-badge', hidden: true })], () => forOdoo(), 'c-act'),
-        btn('History', () => history(), 'c-act'), btn('How it works', () => help(), 'c-act'))),
+        btn('Till preview', () => tillPreview(), 'c-act primary'), btn('History', () => history(), 'c-act'), btn('How it works', () => help(), 'c-act'))),
     h('p', { id: 'c-banner', class: 'c-banner', hidden: true }),
     h('div', { class: 'c-body' },
       h('aside', { class: 'c-side' },
@@ -102,6 +102,44 @@ export function initCats(X) {
   const dlg = h('dialog', { id: 'c-dlg', class: 'c-dlg', 'aria-labelledby': 'c-dlg-t' }), pickDlg = h('dialog', { id: 'c-pick', class: 'c-dlg c-pickdlg', 'aria-labelledby': 'c-pick-t' });
   document.body.append(dlg, pickDlg);
   for (const d of [dlg, pickDlg]) d.addEventListener('click', e => { if (e.target === d) d.close(); });
+
+  // ---------- till preview (v50) ----------
+  // Looks like the Odoo 18 till: the category buttons on top (colour, picture = a third of the button, name beside it,
+  // max 13.5rem high), the products of the tapped button below. Uses OUR PLAN, so we can try it before Odoo is changed.
+  const tillDlg = h('dialog', { id: 'c-till', class: 'c-till', 'aria-labelledby': 'c-till-t' });
+  document.body.append(tillDlg); tillDlg.addEventListener('click', e => { if (e.target === tillDlg) tillDlg.close(); });
+  async function tillPreview() {
+    try { if (!S.idx.pos) await load('pos'); } catch (e) { return fail(e); }
+    const x = S.idx.pos; let sel = null, asked = 0, q = '';
+    const cats = h('div', { class: 't-cats' }), prods = h('div', { class: 't-prods' }), say = h('p', { class: 'soft small t-say' });
+    const find = h('input', { type: 'search', placeholder: 'Search products...', 'aria-label': 'Search products', autocomplete: 'off', oninput: () => { clearTimeout(find.t); find.t = setTimeout(() => { q = find.value.trim(); goods(); }, 300); } });
+    const path = id => { const out = []; let n = x.by.get(id); while (n) { out.unshift(n); n = x.by.get(n.parent); } return out; };
+    const button = (n, look) => { const b = h('button', { type: 'button', class: 't-cat ' + look, title: n.path + ': ' + num(n.total) + ' products', onclick: () => go(n.id === sel ? x.by.get(n.parent)?.id ?? null : n.id) },
+      n.image ? h('span', { class: 't-img' }, h('img', { src: n.image, alt: '', class: 'no-zoom' })) : null, h('span', { class: 't-name', text: n.name }));
+      b.style.setProperty('--c', COLORS[n.color]?.[0] || '#fff'); return b; };
+    function go(id) {
+      sel = id; const p = sel ? path(sel) : [], on = new Set(p.map(n => n.id)), list = [];
+      // like Odoo: the first buttons always, faded when another one is open; then the buttons inside the open ones
+      for (const n of x.tops) list.push(button(n, on.has(n.id) ? 'on' : sel ? 'off' : 'kid'));
+      for (const a of p) for (const k of a.kids) list.push(button(k, on.has(k.id) ? 'on' : a.id === sel ? 'kid' : 'off'));
+      fill(cats, ...list); cats.scrollTop = sel ? cats.scrollHeight : 0; goods();
+    }
+    async function goods() {
+      const mine = ++asked, cur = sel ? x.by.get(sel) : null;
+      say.textContent = 'Loading...';
+      try {
+        const r = await rpc('cat_products', { p_kind: 'pos', p_mode: cur ? 'in' : 'all', p_node: cur ? cur.id : null, p_sub: true, p_q: q, p_sort: 'sold', p_from: 0, p_limit: 60 });
+        if (mine !== asked) return;
+        say.textContent = (cur ? cur.path + ': ' : 'No button tapped: ') + num(r.count) + ' products' + (q ? ' match \u201c' + q + '\u201d' : '') + (r.count > 60 ? ', best sellers first (60 shown)' : '') + '. Click a product to open it.';
+        fill(prods, ...(r.rows.length ? r.rows.map(p => h('button', { type: 'button', class: 't-prod', onclick: () => { tillDlg.close(); openItem(p.id); } },
+          h('span', { class: 't-pimg' }, p.image ? h('img', { src: p.image, alt: '', loading: 'lazy', class: 'no-zoom' }) : null), h('span', { class: 't-pname', text: p.name }), h('b', { class: 't-price', text: money(p.price) }))) : [h('p', { class: 'soft', text: 'No products here.' })]));
+        prods.scrollTop = 0;
+      } catch (e) { if (mine === asked) say.textContent = e.message; }
+    }
+    fill(tillDlg, h('div', { class: 't-head' }, h('h2', { id: 'c-till-t', text: 'Till preview' }), h('span', { class: 'soft small', text: 'Our plan, as the Odoo 18 till will show it. Tap a button; tap it again to go back.' }), find, btn('\u00d7', () => tillDlg.close(), 'x', { 'aria-label': 'Close' })),
+      cats, say, prods);
+    if (!tillDlg.open) tillDlg.showModal(); go(null);
+  }
 
   function setKind(k) { if (S.kind === k) return; S.kind = k; sessionStorage.setItem('sunsik-ck', k); show(); }
   function setView(v) { S.view = v; S.sel[S.kind] = null; render(); }

@@ -168,7 +168,7 @@ main img,dialog#item img{cursor:zoom-in}#found-list img,#copies img{cursor:point
 .c-cards{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:14px}.c-card .h-num{font-size:30px}.c-card .c-link{margin-top:8px;font-size:14.5px}
 .c-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px}
 .c-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:64px;padding:6px 8px;border:1px solid rgb(0 0 0/.07);border-radius:8px;background:#fff;font-size:14px;font-weight:600;line-height:1.25;text-align:center}
-.c-tile img{width:34px;height:34px;object-fit:contain;mix-blend-mode:multiply}.c-tile small{font-size:12px;font-weight:500;color:rgb(38 34 31/.7)}.c-tile:hover:not(:disabled){border-color:var(--ink)}
+.c-tile img{width:40px;height:40px;object-fit:cover;border-radius:6px}.c-tile small{font-size:12px;font-weight:500;color:rgb(38 34 31/.7)}.c-tile:hover:not(:disabled){border-color:var(--ink)}
 .c-crumbs{margin:0 0 6px;font-size:14px;color:var(--soft)}.c-crumbs .c-link{font-weight:500;color:var(--soft)}
 .c-head{display:flex;gap:16px;align-items:center}.c-headtext{min-width:0}.c-facts{margin:2px 0 0;font-size:15px}.c-odoo{margin:2px 0 0}
 .c-photo{flex:none;display:grid;place-items:center;width:84px;height:84px;min-height:0;padding:4px;border:1px solid var(--line);border-radius:10px;background:#fff;overflow:hidden;font-size:13px;font-weight:600;color:var(--soft)}.c-photo img{max-width:100%;max-height:100%;object-fit:contain;mix-blend-mode:multiply}.c-photo.big{width:140px;height:140px}
@@ -208,3 +208,14 @@ main img,dialog#item img{cursor:zoom-in}#found-list img,#copies img{cursor:point
 .c-tree.c-fade{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 70px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 70px),transparent)}
 .c-more{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);min-height:34px;padding:0 16px;border-radius:17px;background:var(--ink);border-color:var(--ink);color:#fff;font-size:14px;box-shadow:0 4px 14px rgb(38 34 31/.25)}.c-more:hover:not(:disabled){background:#000;border-color:#000}
 @media(max-width:760px){.c-side{position:relative}}
+
+/* Till preview (v50): close to the Odoo 18 till */
+.c-till{width:min(1320px,calc(100vw - 24px));height:calc(100dvh - 24px);max-height:none;padding:14px 18px;display:none;flex-direction:column;gap:8px;background:#f3f4f6}.c-till[open]{display:flex}
+.t-head{display:flex;align-items:center;gap:12px}.t-head h2{margin:0;font-size:20px}.t-head .soft{flex:1}.t-head input{width:240px;min-height:36px}.t-head .x{position:static}
+.t-cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;max-height:13.5rem;overflow-y:auto;flex-shrink:0;padding:2px}
+.t-cat{display:flex;align-items:center;gap:8px;height:4rem;padding:4px;border:1px solid #e5e7eb;border-radius:8px;background:var(--c);color:#111827;font:500 14px/1.2 Arial,sans-serif;text-align:center}
+.t-cat.off{opacity:.5;background:color-mix(in srgb,var(--c) 35%,#fff)}.t-cat.on{outline:3px solid #111827;outline-offset:-3px}.t-cat:hover{filter:brightness(.96)}
+.t-img{width:33%;aspect-ratio:1;flex-shrink:0;overflow:hidden;border-radius:6px}.t-img img{width:100%;height:100%;object-fit:cover;display:block}.t-name{flex:1;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.t-say{margin:0}.t-prods{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;align-content:start;padding:2px}
+.t-prod{display:flex;flex-direction:column;gap:4px;padding:6px;border:1px solid #e5e7eb;border-radius:8px;background:#fff;text-align:left;font:13px/1.25 Arial,sans-serif;color:#111827}.t-prod:hover{border-color:#111827}
+.t-pimg{aspect-ratio:1;display:block;background:#f3f4f6;border-radius:6px;overflow:hidden}.t-pimg img{width:100%;height:100%;object-fit:contain;display:block}.t-pname{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.5em}.t-price{font-size:14px}
