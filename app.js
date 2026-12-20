@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=56';
-import { initCats } from './cats.js?v=56';
-import { till } from './till.js?v=56';
+import { details, missing, label, barcodeKind } from './details.js?v=57';
+import { initCats } from './cats.js?v=57';
+import { till } from './till.js?v=57';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -490,13 +490,13 @@ let yGroup = 'names', yRows = [], yAsked = 0, yCounts = {}, yView = 'wait', ySen
 const syncTotal = c => ['names', 'photos', 'cats', 'moves', 'archive', 'stock'].reduce((a, k) => a + (+c?.[k] || 0), 0);
 function syncBadge(c) { yCounts = c; const n = syncTotal(c); $('nsync').hidden = !n; $('nsync').textContent = num(n); }
 const KIND_NAME = { pos: 'Till button', product: 'Product category' };
-function syncView(v) { yView = v; $('y-title').textContent = v === 'sent' ? 'Sent to Odoo' : 'Waiting to upload to Odoo'; $('y-view-wait').setAttribute('aria-pressed', v === 'wait'); $('y-view-sent').setAttribute('aria-pressed', v === 'sent'); syncList(); }
+function syncView(v) { yView = v; show('y-go', false); $('y-title').textContent = v === 'sent' ? 'Sent to Odoo' : 'Waiting to upload to Odoo'; $('y-view-wait').setAttribute('aria-pressed', v === 'wait'); $('y-view-sent').setAttribute('aria-pressed', v === 'sent'); syncList(); }
 async function syncList(more) {
   const mine = ++yAsked; if (!more) { yRows = []; $('y-list').replaceChildren(el('li', 'Loading...', 'soft')); }
   try {
     if (yView === 'sent') {
       const r = await rpc('odoo_sent_list', { p_type: ySent, p_from: more ? yRows.length : 0 }); if (mine !== yAsked) return;
-      const c = r.counts || {}; c.all = Object.values(c).reduce((a, b) => a + b, 0);
+      const c = r.counts || {}; c.all = Object.values(c).reduce((a, b) => a + b, 0); show('y-go', false);
       groups('y-groups', SENT, ySent, c, k => { ySent = k; syncList(); }); $('y-groups').className = 'groups six';
       $('y-help').textContent = 'Everything written to Odoo, newest first, with the batch and the read-back result.'; $('y-top').textContent = num(c.all) + ' changes sent to Odoo so far.'; show('y-warn', false);
       const last = yRows.at(-1); yRows = [...yRows, ...r.rows]; const out = []; let day = last ? when(last.at) : '';
@@ -506,6 +506,7 @@ async function syncList(more) {
     }
     const r = await rpc('odoo_pending', { p_type: yGroup, p_from: more ? yRows.length : 0 }); if (mine !== yAsked) return;
     const c = r.counts; syncBadge(c); const total = syncTotal(c);
+    show('y-go', (+c.names || 0) + (+c.photos || 0) + (+c.moves || 0) > 0);
     groups('y-groups', SYNC, yGroup, c, k => { yGroup = k; syncList(); }); $('y-groups').className = 'groups six'; $('y-help').textContent = SYNC.find(g => g[0] === yGroup)[2];
     $('y-top').textContent = total ? num(total) + (total === 1 ? ' change' : ' changes') + ' waiting to be uploaded to Odoo.' : 'Odoo has everything. Nothing is waiting.';
     show('y-warn', !!c.clash); $('y-warn').textContent = c.clash ? num(c.clash) + (c.clash === 1 ? ' product was' : ' products were') + ' also changed in Odoo since our change (seen in the newest backup). Check them before the upload: they say "Changed in Odoo since".' : '';
@@ -542,6 +543,74 @@ function sentRow(p) {
 }
 $('y-view-wait').onclick = () => syncView('wait'); $('y-view-sent').onclick = () => syncView('sent');
 $('y-more').onclick = () => syncList(true);
+
+// Upload to Odoo button (v57): edge function odoo-upload writes names, till photos and products moved with the skill's checks and reads them back.
+// What to write comes from our database (rpc odoo_upload_items); the page only makes the till photos (site/till.js) and shows what happens.
+const UP_FN = '/functions/v1/odoo-upload', UP_CHUNK = 20;
+let upItems = null, upRunning = false;
+const upCall = b => api(UP_FN, { method: 'POST', body: JSON.stringify(b), slow: true });
+const b64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = no; r.readAsDataURL(blob); });
+// The till photo: the one saved when the photo was added (<uuid>-till.jpg), else made now from the clean photo with till().
+async function tillBlob(p) {
+  const m = (p.src || '').match(/\/product-photos\/(\d+\/[0-9a-f-]{36})(-g)?\.jpg$/);
+  if (m) try { const r = await fetch(URL_ + '/storage/v1/object/public/product-photos/' + m[1] + '-till.jpg', { signal: AbortSignal.timeout(20000) }); if (r.ok) return await r.blob(); } catch { /* make it below */ }
+  const from = cleanOf(p.src) || p.src; let blob;
+  if (from.startsWith(URL_)) { const r = await fetch(from, { signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Fail('The photo did not open'); blob = await r.blob(); }
+  else blob = await api('/functions/v1/photo', { method: 'POST', body: JSON.stringify({ url: from }), slow: true, blob: true });
+  const bmp = await createImageBitmap(blob), c = till(bmp, !!p.general); bmp.close();
+  const t = await new Promise(r => c.toBlob(r, 'image/jpeg', .92)); if (!t) throw new Fail('The till photo could not be made'); return t;
+}
+function upClose() { if (upRunning) return; $('up').close(); upItems = null; syncList(); }
+$('up-cancel').onclick = upClose; $('up').oncancel = e => { e.preventDefault(); upClose(); };
+$('y-go').onclick = async () => {
+  const d = $('up'), body = $('up-body'); upItems = null; $('up-go').hidden = false; $('up-go').disabled = true; $('up-go').textContent = 'Upload'; $('up-cancel').textContent = 'Cancel'; $('up-cancel').disabled = false;
+  show('up-warn', false); $('up-msg').textContent = 'Looking at what is waiting...'; body.replaceChildren(); d.showModal();
+  try {
+    const r = await rpc('odoo_upload_items'), photos = r.photos.map(p => ({ ...p, jpg: null, err: null }));
+    const n = r.names.length + photos.length + r.moves.length;
+    if (!n) { $('up-msg').textContent = 'Nothing to upload: Odoo has every name, photo and product move.'; $('up-cancel').textContent = 'Close'; return; }
+    $('up-msg').textContent = [[r.names.length, 'name'], [photos.length, 'photo'], [r.moves.length, 'product moved', 'products moved']].filter(x => x[0]).map(([k, a, b]) => num(k) + ' ' + (k === 1 ? a : b || a + 's')).join(', ') + ' will go to Odoo. Each one is checked against Odoo first, written, then read back.';
+    const list = el('ul', null, 'list up-list'), tiles = el('div', null, 'up-tiles');
+    for (const p of r.names.slice(0, 100)) { const li = el('li', null, 'plain y-row y-flat'), t = el('span'); t.append(el('strong', p.name), el('small', 'In Odoo now: ' + (p.iname || ''))); li.append(t); list.append(li); }
+    for (const p of r.moves.slice(0, 100)) { const li = el('li', null, 'plain y-row y-flat'), t = el('span'); t.append(el('strong', p.name), el('small', p.was + ' \u2192 ' + p.now)); li.append(pic(p.image), t); list.append(li); }
+    if (r.names.length > 100 || r.moves.length > 100) list.append(el('li', 'And more...', 'soft'));
+    for (const p of photos) { const f = el('figure'), img = el('img'); img.alt = ''; f.append(img, el('figcaption', p.name)); p.tile = f; p.img = img; tiles.append(f); }
+    if (photos.length) body.append(el('p', 'Till photos (what the till will show):', 'soft up-h'), tiles);
+    if (list.children.length) body.append(list);
+    let left = photos.length; const ready = () => { $('up-go').disabled = left > 0; $('up-go').textContent = left ? 'Making till photos... ' + left : 'Upload ' + num(n) + (n === 1 ? ' change' : ' changes'); };
+    ready(); upItems = { names: r.names, moves: r.moves, photos };
+    let k = 0; const make = async () => { while (k < photos.length) { const p = photos[k++]; try { const b = await tillBlob(p); p.jpg = await b64(b); p.img.src = URL.createObjectURL(b); } catch (e) { p.err = e.message; p.tile.classList.add('bad'); p.tile.append(el('small', 'Photo did not open: skipped')); } left--; if (upItems?.photos === photos) ready(); } };
+    await Promise.all([make(), make(), make()]);
+  } catch (e) { $('up-msg').textContent = e.message; $('up-cancel').textContent = 'Close'; }
+};
+$('up-go').onclick = async () => {
+  if (!upItems || upRunning) return;
+  const items = [...upItems.names.map(p => ({ type: 'name', id: p.id })), ...upItems.moves.map(p => ({ type: 'move', id: p.id })), ...upItems.photos.filter(p => p.jpg).map(p => ({ type: 'photo', id: p.id, jpg: p.jpg }))];
+  if (!items.length) return;
+  upRunning = true; $('up-go').disabled = true; $('up-cancel').disabled = true; const all = [], body = $('up-body'); let open = 0, run = null, saveErr = '';
+  const stop = e => { e.preventDefault(); e.returnValue = ''; }; addEventListener('beforeunload', stop);
+  try {
+    $('up-msg').textContent = 'Connecting to Odoo...';
+    const st = await upCall({ action: 'start' });
+    if (st.busy) throw new Fail(st.busy + ' is uploading to Odoo right now (since ' + new Date(st.since).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + '). Try again when it is done.');
+    run = st.run; open = st.open_tills || 0;
+    for (let i = 0; i < items.length; i += UP_CHUNK) {
+      $('up-msg').textContent = 'Uploading ' + num(Math.min(i + UP_CHUNK, items.length)) + ' of ' + num(items.length) + '... Keep this page open.';
+      const r = await upCall({ action: 'chunk', run, items: items.slice(i, i + UP_CHUNK) });
+      all.push(...r.results); if (!r.saved) { saveErr = r.save_error || 'unknown'; break; }
+    }
+  } catch (e) { all.push({ type: 'error', result: 'error', m: e.message }); }
+  if (run) { const c = {}; for (const x of all) c[x.result] = (c[x.result] || 0) + 1; await upCall({ action: 'finish', run, counts: c, open_tills: open }).catch(() => null); }
+  removeEventListener('beforeunload', stop); upRunning = false; upItems = null;
+  const ok = all.filter(x => x.result === 'ok'), other = all.filter(x => x.result !== 'ok' && x.result !== 'nothing');
+  $('up-msg').textContent = ok.length ? num(ok.length) + (ok.length === 1 ? ' change is' : ' changes are') + ' in Odoo and read back OK.' + (other.length ? ' ' + num(other.length) + ' not done: see below.' : '') : 'Nothing was changed in Odoo.' + (other.length ? ' See below.' : '');
+  const warn = [open ? open + (open === 1 ? ' till is' : ' tills are') + ' open: press F5 on it to see the changes now (otherwise it gets them tomorrow morning).' : '', saveErr ? 'Odoo was changed but our list could not be updated (' + saveErr + '). Do not press Upload again: tell Claude.' : ''].filter(Boolean).join(' ');
+  show('up-warn', !!warn); $('up-warn').textContent = warn;
+  const list = el('ul', null, 'list up-list');
+  for (const x of [...other, ...ok]) { const li = el('li', null, 'plain y-row y-flat'), t = el('span'), kind = { name: 'Name', photo: 'Photo', move: 'Moved' }[x.type] || 'Odoo';
+    t.append(el('strong', (x.result === 'ok' ? '\u2713 ' : '\u2715 ') + kind + (x.label ? ': ' + x.label : '')), el('small', x.m || x.detail || '', x.result === 'ok' ? 'y-ok' : 'y-clash')); li.append(t); list.append(li); }
+  body.replaceChildren(list); $('up-go').hidden = true; $('up-cancel').disabled = false; $('up-cancel').textContent = 'Close';
+};
 function archiveRow(p) {
   const li = el('li', null, 'plain'), t = el('span'), left = p.total ? 'Odoo still shows stock ' + whole(p.total) : '';
   t.append(el('strong', p.name), el('small', [p.kept ? 'Kept: ' + p.kept : '', p.on ? 'Last changed ' + when(p.on) : '', p.at ? (members[p.by] || 'Someone') + ', ' + ago(p.at) : '', p.last ? 'Last sold ' + when(p.last) : aGroup === 'odoo' ? '' : 'Never sold', p.barcode ? 'Barcode ' + p.barcode : 'No barcode', money(p.price)].filter(Boolean).join(' · ')));
