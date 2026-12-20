@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=70';
-import { initCats } from './cats.js?v=70';
-import { till } from './till.js?v=70';
+import { details, missing, label, barcodeKind } from './details.js?v=71';
+import { initCats } from './cats.js?v=71';
+import { till } from './till.js?v=71';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -767,7 +767,7 @@ const hit = (node, go) => { node.tabIndex = 0; node.onclick = go; node.onkeydown
 
 // Dashboard (v69, was Home): what is happening in the shops today. Money (sales tiles, Sales page) only for members with money = true.
 // Live numbers: edge function odoo-sales (read only, asks Odoo at most every 3 minutes) fills sales_days and odoo_live; the page reads
-// rpc sales_range (money) and dashboard_live (tills, worker changes, restock).
+// rpc sales_range (money) and dashboard_live (tills, worker changes; its restock list is not shown until stock is fixed).
 const SALES_FN = '/functions/v1/odoo-sales', SHOP_NAME = { 1: 'Indira Gandhi Rd', 2: 'Anand Square', 3: '9th Mille', 4: '8th Mille' };
 const muDay = (ms = Date.now()) => new Date(ms + 4 * 36e5).toISOString().slice(0, 10), addDays = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const rs = v => 'Rs ' + Math.round(Number(v) || 0).toLocaleString('en-GB'), dayName = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
@@ -812,8 +812,6 @@ async function home() {
     }
     const ch = (d.changes?.day === today ? d.changes.list : []).filter(c => !c.ours);
     $('d-changes').replaceChildren(...(ch.length ? ch.slice(0, 12).map(c => { const li = c.id ? hit(el('li', null, 'go'), () => openItem(c.id)) : el('li'), t = el('span'); t.append(el('strong', c.name), el('small', c.detail + ' \u00b7 ' + c.by + ', ' + c.at.slice(11))); li.append(t); return li; }) : [el('li', 'Nothing changed by the workers today.', 'soft')]), ...(ch.length > 12 ? [el('li', 'And ' + (ch.length - 12) + ' more.', 'soft')] : []));
-    $('d-restock-n').textContent = d.restock_count ? num(d.restock_count) + ' in all' : '';
-    $('d-restock').replaceChildren(...((d.restock || []).length ? d.restock.slice(0, 8).map(p => itemRow(p, num(p.m1) + ' sold last month \u00b7 stock ' + whole(p.total || 0))) : [el('li', 'Nothing urgent.', 'soft')]));
   };
   await draw();
   const [cs, yp, h] = await Promise.all([csP, ypP, hP]); if (yp) syncBadge(yp.counts);
