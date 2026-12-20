@@ -259,7 +259,7 @@ export function initCats(X) {
     if (sel === 'none' || sel === 'all') return fill(m, back(), specialMain(sel));
     if (sel === 'onone') return fill(m, back(), odooNoneMain());
     if (typeof sel === 'string' && sel.startsWith('o')) { const o = I().oby.get(+sel.slice(1)); if (o) return fill(m, back(), odooMain(o)); }
-    if (typeof sel === 'number') { const n = I().by.get(sel); if (n) return fill(m, back(), nodeMain(n)); }
+    if (typeof sel === 'number') { const n = I().by.get(sel); if (n) return fill(m, nodeMain(n)); }
     fill(m, overview());
   }
   function overview() {
@@ -276,17 +276,25 @@ export function initCats(X) {
         card('Categories', num(d.nodes.length), num(x.tops.length) + ' at the first level' + (hl ? ' \u00b7 ' + (hl.same.length + hl.empty.length + hl.names.length) + ' to tidy in Check-up' : ''), () => checkup(), 'Open Check-up'));
     const tiles = tops.map(n => { const t = h('button', { type: 'button', class: 'c-tile', title: n.name + ': ' + num(n.total) + ' products', onclick: () => select(ov ? 'o' + n.id : n.id) },
         n.image ? h('img', { src: n.image, alt: '', class: 'no-zoom' }) : null, h('span', { text: n.name }), h('small', { text: num(n.total) }));
-      if (S.kind === 'pos') t.style.background = COLORS[n.color]?.[0] || '#fff'; return t; });
+      if (S.kind === 'pos') t.style.background = COLORS[n.color]?.[0] || '#fff';
+      if (!ov) { t.draggable = true;
+        t.ondragstart = e => { S.tdrag = n; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', n.name); t.classList.add('dragging'); };
+        t.ondragend = () => { S.tdrag = null; t.classList.remove('dragging'); document.querySelectorAll('.c-tile.drop-b,.c-tile.drop-a').forEach(x => x.classList.remove('drop-b', 'drop-a')); };
+        const after = e => { const r = t.getBoundingClientRect(); return e.clientX > r.left + r.width / 2; };
+        t.ondragover = e => { if (!S.tdrag || S.tdrag === n) return; e.preventDefault(); const a = after(e); t.classList.toggle('drop-a', a); t.classList.toggle('drop-b', !a); };
+        t.ondragleave = () => t.classList.remove('drop-b', 'drop-a');
+        t.ondrop = e => { e.preventDefault(); const m = S.tdrag, a = after(e); t.classList.remove('drop-b', 'drop-a'); S.tdrag = null; if (m && m !== n) moveNode(m, null, { target: n, after: a }); }; }
+      return t; });
     return h('div', { class: 'c-over' },
       h('h2', { text: (ov ? 'Odoo now: ' : '') + k.name }), h('p', { class: 'soft', text: k.what }), cards,
       h('h3', { class: 'h-title', text: S.kind === 'pos' ? (ov ? 'What the till shows now, before a button is tapped' : 'What the till will show first') : 'First level' }),
-      h('p', { class: 'soft small', text: S.kind === 'pos' ? 'Same colours and order as on the till. Click one to open it.' + (ov ? '' : ' Drag them in the list on the left to change the order.') : 'Click one to open it.' }),
+      h('p', { class: 'soft small', text: S.kind === 'pos' ? 'Same colours and order as on the till. Click one to open it.' + (ov ? '' : ' To change the order, drag a button to its new place (or use the arrows in Edit all categories).') : 'Click one to open it.' }),
       h('div', { class: 'c-tiles' + (S.kind === 'pos' ? ' till' : '') }, ...tiles));
   }
   function nodeMain(n) {
     const x = I(), st = status(n), k = KIND[S.kind], d = D();
     const chain = []; let p = x.by.get(n.parent); while (p) { chain.unshift(p); p = x.by.get(p.parent); }
-    const crumbs = h('p', { class: 'c-crumbs' }, btn(k.name, () => select(null), 'c-link'), ...chain.map(a => [' \u203a ', btn(a.name, () => select(a.id), 'c-link')]));
+    const crumbs = h('p', { class: 'c-crumbs' }, btn('\u2190 ' + k.name, () => select(null), 'c-back'), ...chain.map(a => [' \u203a ', btn(a.name, () => select(a.id), 'c-link')]));
     const photo = S.kind === 'pos' ? h('button', { type: 'button', class: 'c-photo', title: n.image ? 'Change the photo' : 'Add a photo', onclick: () => photoDlg(cur()) }, n.image ? h('img', { src: n.image, alt: 'Photo of ' + n.name, class: 'no-zoom' }) : h('span', { text: 'Add photo' })) : null;
     const cur = () => I().by.get(n.id) || n;   // the newest copy: other changes may have happened since this was drawn
     const mkFacts = c => h('p', { class: 'c-facts' }, h('b', { text: num(c.total) + (c.total === 1 ? ' product' : ' products') }),
@@ -362,16 +370,18 @@ export function initCats(X) {
     }
     const mode = () => n ? L.tab : cfg.mode;
     async function fetchRows(more_, quiet) {
-      if (more_ && L.busy) return;
+      if (more_ && (L.busy || L.fresh)) return;
+      if (!more_) { L.fresh = true; if (!quiet) more.hidden = true; }
       const mine = ++L.asked, from = more_ ? L.rows.length : 0, limit = quiet && !more_ ? Math.min(200, Math.max(50, L.rows.length)) : 50;
       let anchor = null, focus = null;
       if (quiet && !more_) { anchor = [...body.children].filter(t => t.dataset.id && t.getBoundingClientRect().bottom > 80).slice(0, 12).map(t => ({ id: t.dataset.id, top: t.getBoundingClientRect().top }));
         const a = document.activeElement; if (a && body.contains(a)) focus = { id: a.closest('tr')?.dataset.id, ck: a.matches('input') }; }
       if (!more_ && !quiet) { fill(body, h('tr', {}, h('td', { colspan: 4, class: 'soft', text: 'Loading...' }))); info.textContent = ''; }
-      if (n && L.tab === 'match' && !cn().words.trim()) { fill(body, h('tr', {}, h('td', { colspan: 4, class: 'soft c-hint', text: 'Type the words that are in the names of its products above (for example pen, gel pen), press Save words, and the products they find show here, ready to add.' }))); more.hidden = true; return; }
+      if (n && L.tab === 'match' && !cn().words.trim()) { fill(body, h('tr', {}, h('td', { colspan: 4, class: 'soft c-hint', text: 'It has no words yet. Press \u201cChange this category\u201d, type words that are in its products\u2019 names (for example pen, gel pen) and save: products with those words that are not in it yet show here, ready to add.' }))); more.hidden = true; L.fresh = false; return; }
       L.busy = !!more_; try {
         const r = await rpc('cat_products', { p_kind: S.kind, p_mode: mode(), p_node: n ? n.id : cfg.odoo ?? null, p_sub: L.sub, p_q: L.q, p_sort: 'sold', p_from: from, p_limit: limit });
         if (mine !== L.asked || !box.isConnected) return;
+        if (!more_) L.fresh = false;
         if (more_) { const have = new Set(L.rows.map(x => x.id)); r.rows = r.rows.filter(x => !have.has(x.id)); }
         L.count = r.count; L.rows = more_ ? [...L.rows, ...r.rows] : r.rows;
         if (!more_ && !quiet) L.picked.clear(); else if (quiet) { const here = new Set(r.rows.map(x => x.id)); for (const id of [...L.picked]) if (!here.has(id)) L.picked.delete(id); }
@@ -382,7 +392,7 @@ export function initCats(X) {
         if (focus?.id) { const tr = [...body.children].find(t => t.dataset.id === focus.id); (focus.ck ? tr?.querySelector('input') : tr?.querySelector('.c-pname'))?.focus({ preventScroll: true }); }
         more.hidden = L.rows.length >= r.count; all.checked = false; bar();
         L.busy = false; if (!more.hidden) requestAnimationFrame(() => { if (more.getBoundingClientRect().top < innerHeight + 600) next(); });
-      } catch (e) { if (mine !== L.asked) return; L.busy = false;
+      } catch (e) { if (mine !== L.asked) return; L.busy = false; L.fresh = false;
         if (more_) { more.hidden = true; body.append(h('tr', {}, h('td', { colspan: 4, class: 'error' }, e.message + ' ', btn('Try again', ev => { ev.target.closest('tr').remove(); more.hidden = false; fetchRows(true); }, 'c-mini')))); }
         else fill(body, h('tr', {}, h('td', { colspan: 4, class: 'error', text: e.message }))); }
     }
@@ -565,13 +575,16 @@ export function initCats(X) {
       const pic = pos ? h('button', { type: 'button', class: 'c-epic', title: 'Change the picture of ' + n.name, onclick: () => photoDlg(cur()) }) : null;
       const sw = pos ? h('button', { type: 'button', class: 'c-esw', title: 'Change the colour', onclick: () => open(dlg, 'Colour of \u201c' + cur().name + '\u201d on the till', dots(cur().color, c => { dlg.close(); saveP({ color: c }); })) }) : null;
       const inside = h('span', { class: 'c-ein' });
-      const move = btn('Move', async () => { const to = await pick({ title: 'Put \u201c' + cur().name + '\u201d inside', allowTop: true, exclude: new Set([n.id]), maxDepth: 2 }); if (to !== undefined && (to ?? null) !== (cur().parent ?? null)) saveP({ parent: to }, true); }, 'c-mini');
+      const move = btn('Change', async () => { const to = await pick({ title: 'Put \u201c' + cur().name + '\u201d inside', allowTop: true, exclude: new Set([n.id]), maxDepth: 2 }); if (to !== undefined && (to ?? null) !== (cur().parent ?? null)) saveP({ parent: to }, true); }, 'c-link');
+      const sibs = () => { const c = cur(); return c.parent == null ? I().tops : I().by.get(c.parent)?.kids || []; };
+      const step = d => { const list = sibs(), i = list.findIndex(k => k.id === n.id), t = list[i + d]; if (t) moveNode(cur(), cur().parent ?? null, { target: t, after: d > 0 }); };
+      const up = btn('\u2191', () => step(-1), 'c-mini c-arrow', { 'aria-label': 'Show ' + n.name + ' earlier', title: 'Earlier on the till' }), down = btn('\u2193', () => step(1), 'c-mini c-arrow', { 'aria-label': 'Show ' + n.name + ' later', title: 'Later on the till' });
       const count = h('td', { class: 'num' });
-      const tr = h('tr', { class: 'c-erow d' + n.depth }, pos ? h('td', {}, pic) : null, h('td', {}, h('div', { class: 'c-ename', style: 'padding-left:' + (n.depth - 1) * 22 + 'px' }, n.depth > 1 ? h('span', { class: 'soft', text: '\u2514' }) : null, name), state),
-        pos ? h('td', {}, sw) : null, h('td', {}, inside, ' ', move), count, h('td', {}, btn('Open', () => select(n.id), 'c-mini')));
+      const tr = h('tr', { class: 'c-erow d' + n.depth }, pos ? h('td', {}, pic) : null, h('td', {}, h('div', { class: 'c-ename', style: 'margin-left:' + (n.depth - 1) * 26 + 'px' }, name), state),
+        pos ? h('td', {}, sw) : null, h('td', {}, inside, ' ', move), h('td', { class: 'c-eord' }, up, down), count, h('td', {}, btn('Open', () => select(n.id), 'c-mini')));
       function refresh() { const c = cur(); if (pic) { pic.style.background = COLORS[c.color]?.[0] || '#fff'; fill(pic, c.image ? h('img', { src: c.image, alt: '', class: 'no-zoom' }) : h('span', { text: '+' })); }
         if (sw) { sw.style.background = COLORS[c.color]?.[0] || '#fff'; sw.textContent = COLORS[c.color]?.[1] || ''; }
-        inside.textContent = c.parent == null ? (pos ? 'First button' : 'Top level') : I().by.get(c.parent)?.name || ''; count.textContent = num(c.total); if (document.activeElement !== name) name.value = c.name; }
+        inside.textContent = c.parent == null ? (pos ? 'First button' : 'Top level') : I().by.get(c.parent)?.name || ''; count.textContent = num(c.total); const l = sibs(), i = l.findIndex(k => k.id === n.id); up.disabled = i <= 0; down.disabled = i < 0 || i >= l.length - 1; if (document.activeElement !== name) name.value = c.name; }
       refresh(); tr.refresh = refresh; tr.dataset.find = n.path.toLowerCase(); return tr;
     }
     const walk = n => { rows.push(row(n)); n.kids.forEach(walk); }; x.tops.forEach(walk);
@@ -580,9 +593,9 @@ export function initCats(X) {
     S.editRefresh = () => rows.forEach(r => r.refresh());
     return h('div', { class: 'c-editall' },
       h('h2', { text: 'Edit all ' + KIND[S.kind].name.toLowerCase() }),
-      h('p', { class: 'soft', text: 'Change names, ' + (pos ? 'pictures, colours ' : '') + 'and places here. Each change saves by itself (press Enter after a name). Undo is in History.' }),
+      h('p', { class: 'soft', text: 'Change names, ' + (pos ? 'pictures, colours, ' : '') + 'where each one sits and the order (\u2191 \u2193). Indented rows are inside the row above. Each change saves by itself (press Enter after a name). Undo is in History.' }),
       h('div', { class: 'c-eabar' }, q, btn('New ' + KIND[S.kind].one, () => formDlg({ parent: null }), 'primary')),
-      h('table', { class: 'b-table c-etable' }, h('thead', {}, h('tr', {}, pos ? h('th', { text: 'Picture' }) : null, h('th', { text: 'Name' }), pos ? h('th', { text: 'Colour' }) : null, h('th', { text: 'Inside' }), h('th', { class: 'num', text: 'Products' }), h('th', {}))), body));
+      h('table', { class: 'b-table c-etable' }, h('thead', {}, h('tr', {}, pos ? h('th', { text: 'Picture' }) : null, h('th', { text: 'Name' }), pos ? h('th', { text: 'Colour' }) : null, h('th', { text: 'Inside' }), h('th', { text: 'Order' }), h('th', { class: 'num', text: 'Products' }), h('th', {}))), body));
   }
 
   async function makeNew() {

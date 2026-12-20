@@ -240,3 +240,7 @@ main img,dialog#item img{cursor:zoom-in}#found-list img,#copies img{cursor:point
 .c-esw{min-height:32px;padding:0 10px;border:1px solid rgb(0 0 0/.12);border-radius:16px;font-size:13px}.c-ein{font-size:14px}.c-estate{display:block;margin-top:2px}.c-estate.ok{color:#1f6b33}.c-estate:empty{display:none}
 @media(max-width:760px){.c-form{grid-template-columns:1fr}}
 .c-form .bar{margin-top:4px}.c-form .bar button{flex:none;min-width:150px}
+.c-tile[draggable=true]{cursor:grab}.c-tile.dragging{opacity:.4}.c-tile.drop-b{box-shadow:-4px 0 0 var(--coral,#c9474e)}.c-tile.drop-a{box-shadow:4px 0 0 var(--coral,#c9474e)}
+.c-eord{white-space:nowrap}.c-arrow{min-width:34px;padding:0 6px;font-size:16px}.c-eord .c-arrow+.c-arrow{margin-left:4px}.c-erow:not(.d1) .c-ename{border-left:3px solid var(--line)}.c-erow:not(.d1) td{background:rgb(0 0 0/.015)}
+.c-erow:not(.d1) .c-ename{padding-left:8px}
+.c-crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:4px}.c-crumbs .c-back{margin:0 6px 0 0}
