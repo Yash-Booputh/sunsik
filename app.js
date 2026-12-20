@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=63';
-import { initCats } from './cats.js?v=63';
-import { till } from './till.js?v=63';
+import { details, missing, label, barcodeKind } from './details.js?v=64';
+import { initCats } from './cats.js?v=64';
+import { till } from './till.js?v=64';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -281,7 +281,7 @@ async function openAgain(id) {
   try { await rpc('open_product', { p_id: id }); product = null; tab('review'); } catch (e) { toast(e.message); if (!$('skipped').hidden) skipped(); }
 }
 function toast(text, undoId) {
-  clearTimeout(toast.t); $('toast-text').textContent = text; $('undo').hidden = !undoId; show('toast', true); toast.t = setTimeout(() => show('toast', false), 6000);
+  clearTimeout(toast.t); $('toast-text').textContent = text; $('undo').hidden = !undoId; show('toast', true); toast.t = setTimeout(() => show('toast', false), 5000);
   $('undo').onclick = () => { show('toast', false); typeof undoId === 'function' ? undoId() : openAgain(undoId); };
 }
 const num = n => Number(n).toLocaleString('en-GB');
@@ -329,7 +329,7 @@ async function lookAlikes(p) {
   show('same', true);
 }
 function pick(item, keepPrice) {
-  dup.keep = item.product_id; for (const b of $('copies').children) b.setAttribute('aria-pressed', +b.dataset.id === item.product_id);
+  dup.keep = item.product_id; for (const b of $('copies').querySelectorAll('button[data-id]')) b.setAttribute('aria-pressed', +b.dataset.id === item.product_id);
   if (!keepPrice) $('dup-price').value = (item.price > 1 ? item.price : Math.max(...dup.items.map(i => +i.price))).toFixed(2).replace(/\.0\d$/, '');
   dupPlan();
 }
@@ -341,7 +341,9 @@ function dupPlan() {
   box.replaceChildren(el('strong', 'If you press Same, Odoo will have ONE product:'),
     line(el('b', keep.name), ' · ' + (price > 0 ? money(price) : 'price?') + ' · ' + (codes.length ? (codes.length > 1 ? 'barcodes ' : 'barcode ') : 'no barcode'), ...codes.flatMap((c, n) => [n ? ' + ' : '', el('b', c)]), codes.length > 1 ? ' (all scan as this product)' : ''),
     line(rest.length > 1 ? 'The other copies are archived (hidden from the till); their old sales stay in Odoo.' : 'The other copy (sold ' + rest[0].sold + ' in 12 months) is archived: hidden from the till, its old sales stay in Odoo.'),
-    el('small', 'To keep the other one instead, click its card. Nothing changes in Odoo until someone presses Upload to Odoo.'));
+    ...(price > 0 && Math.abs(price - keep.price) >= 0.5 ? [line(el('b', 'The price changes from ' + money(keep.price) + ' to ' + money(price) + '.'), ' A price change waits for Yash\'s OK before it goes to Odoo.')] : []),
+    ...rest.filter(i => price > 0 && Math.abs(i.price - price) >= 0.5).map(i => line(el('b', '\u26a0 ' + i.name + ' costs ' + money(i.price) + '.'), ' After Same its barcode scans at ' + money(price) + '. If it is another item, press Not the same on its card.')),
+    el('small', 'To keep another one instead, click its card. Nothing changes in Odoo until someone presses Upload to Odoo.'));
 }
 async function nextDup(force) {
   if (dupBusy || (dup && !force)) return; dup = null; show('dup', false); show('dup-empty', false); $('dup-err').textContent = '';
@@ -372,10 +374,14 @@ async function nextDup(force) {
       const b = document.createElement('button'), s = document.createElement('strong'), dl = document.createElement('dl'), tag = document.createElement('small'), pic = pics.find(p => p.id === i.product_id); b.type = 'button'; b.dataset.id = i.product_id;
       tag.textContent = n === 0 && i.sold > items[1].sold ? 'Sells the most' : ''; s.textContent = i.name;
       dl.append(...pairs([['Barcode', i.barcode || 'None'], ['Price', money(i.price)], ['Sold in 12 months', i.sold], ['Stock in Odoo', i.stock], ...(i.info ? saleFacts(i.info) : [['Last sold', month(i.last_sold)]])]));
-      if (pic) { const im = document.createElement('img'); im.src = pic.image_url; im.alt = ''; b.append(im); } b.append(tag, s, dl); b.onclick = () => pick(i); return b;
+      if (pic) { const im = document.createElement('img'); im.src = pic.image_url; im.alt = ''; b.append(im); } b.append(tag, s, dl); b.onclick = () => pick(i);
+      const wrap = el('div', null, 'copy'); wrap.append(b);
+      if (items.length > 2) { const o = el('button', 'Not the same as the others', 'out'); o.type = 'button'; o.onclick = () => leaveOut(g, i); wrap.append(o); }
+      return wrap;
     }));
-    $('dup-price').oninput = dupPlan; pick(items[0]); const near = Math.abs(items[0].price - items[1].price) < 0.06, prices = near ? [1] : [...new Set(items.map(i => i.price.toFixed(2)))];
-    $('dup-note').textContent = prices.length > 1 ? 'The prices are different. Check which one is right: ' + prices.map(p => 'Rs ' + p).join(' or ') + '.' : 'Both copies have this price.'; $('dup-note').classList.toggle('lost', prices.length > 1); show('dup', true);
+    const ps = items.map(i => i.price), near = Math.max(...ps) - Math.min(...ps) < 0.06, prices = near ? [1] : [...new Set(ps.map(p => p.toFixed(2)))];
+    $('dup-price').oninput = dupPlan; pick(items[0]);
+    $('dup-note').textContent = prices.length > 1 ? 'The prices are different: ' + prices.map(p => 'Rs ' + p).join(', ') + '. Is it really the same item?' : (items.length > 2 ? 'All ' + items.length + ' have this price.' : 'Both copies have this price.'); $('dup-note').classList.toggle('lost', prices.length > 1); show('dup', true);
   } catch (e) { if (session) { show('dup-empty', true); $('dup-wait').textContent = e.message; } }
 }
 async function decideDup(action, said) {
@@ -388,6 +394,12 @@ async function decideDup(action, said) {
     toast(said, action === 'skip' ? null : () => undoDup(g.id)); dupBusy = false; dup = null; if (fromReview) { fromReview = false; product = null; tab('review'); return; } await nextDup(); refreshCounts(); if ($('dup-done').open) dupList();
   } catch (e) { dupBusy = false; if (/already has this one/.test(e.message)) { dup = null; toast(other() + ' already has that one. Here is the next.'); await nextDup(); } else $('dup-err').textContent = e.message; }
   finally { all.forEach(b => { b.disabled = false; }); }
+}
+// "Not the same as the others" (v64): that product leaves the group and stays its own product; the rest stay to decide.
+async function leaveOut(g, i) {
+  if (dupBusy) return; dupBusy = true; $('dup-err').textContent = '';
+  try { const back = await rpc('dup_leave_out', { p_id: g.id, p_product: i.product_id }); dupBusy = false; toast(i.name + ' (' + money(i.price) + ') stays its own product.', async () => { try { await rpc('dup_put_back', { p_id: g.id, p_from: back }); await nextDup(true); } catch (e) { toast(e.message); } }); await nextDup(true); }
+  catch (e) { dupBusy = false; $('dup-err').textContent = e.message; }
 }
 async function undoDup(id) { try { await rpc('reopen_dup', { p_id: id }); dup = null; tab('dups'); if ($('dup-done').open) dupList(); } catch (e) { toast(e.message); } }
 async function dupList() {
