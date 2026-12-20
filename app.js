@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=58';
-import { initCats } from './cats.js?v=58';
-import { till } from './till.js?v=58';
+import { details, missing, label, barcodeKind } from './details.js?v=59';
+import { initCats } from './cats.js?v=59';
+import { till } from './till.js?v=59';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -618,12 +618,13 @@ $('up-go').onclick = async () => {
   removeEventListener('beforeunload', stop); upRunning = false; upItems = null;
   const ok = all.filter(x => x.result === 'ok'), other = all.filter(x => x.result !== 'ok' && x.result !== 'nothing');
   $('up-msg').textContent = ok.length ? num(ok.length) + (ok.length === 1 ? ' change is' : ' changes are') + ' in Odoo and read back OK.' + (other.length ? ' ' + num(other.length) + ' not done: see below.' : '') : 'Nothing was changed in Odoo.' + (other.length ? ' See below.' : '');
-  const warn = [open ? open + (open === 1 ? ' till is' : ' tills are') + ' open: press F5 on it to see the changes now (otherwise it gets them tomorrow morning).' : '', saveErr ? 'Odoo was changed but our list could not be updated (' + saveErr + '). Do not press Upload again: tell Claude.' : ''].filter(Boolean).join(' ');
-  show('up-warn', !!warn); $('up-warn').textContent = warn;
+  show('up-warn', !!saveErr); $('up-warn').textContent = saveErr ? 'Odoo was changed but our list could not be updated (' + saveErr + '). Do not press Upload again: tell Claude.' : '';
+  const note = el('p', null, 'up-note');
+  if (open && ok.length) note.append(el('b', 'Note: '), (open === 1 ? '1 till is' : open + ' tills are') + ' still open in the shops. ' + (open === 1 ? 'It shows' : 'They show') + ' these changes after pressing F5, or by ' + (open === 1 ? 'itself' : 'themselves') + ' tomorrow morning.');
   const list = el('ul', null, 'list up-list');
   for (const x of [...other, ...ok]) { const li = el('li', null, 'plain y-row y-flat'), t = el('span'), kind = { name: 'Name', photo: 'Photo', move: 'Moved' }[x.type] || 'Odoo';
     t.append(el('strong', (x.result === 'ok' ? '\u2713 ' : '\u2715 ') + kind + (x.label ? ': ' + x.label : '')), el('small', x.m || x.detail || '', x.result === 'ok' ? 'y-ok' : 'y-clash')); li.append(t); list.append(li); }
-  body.replaceChildren(list); $('up-go').hidden = true; $('up-cancel').disabled = false; $('up-cancel').textContent = 'Close';
+  body.replaceChildren(...(note.childNodes.length ? [note] : []), list); $('up-go').hidden = true; $('up-cancel').disabled = false; $('up-cancel').textContent = 'Close';
 };
 function archiveRow(p) {
   const li = el('li', null, 'plain'), t = el('span'), left = p.total ? 'Odoo still shows stock ' + whole(p.total) : '';
