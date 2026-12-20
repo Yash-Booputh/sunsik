@@ -244,3 +244,5 @@ main img,dialog#item img{cursor:zoom-in}#found-list img,#copies img{cursor:point
 .c-eord{white-space:nowrap}.c-arrow{min-width:34px;padding:0 6px;font-size:16px}.c-eord .c-arrow+.c-arrow{margin-left:4px}.c-erow:not(.d1) .c-ename{border-left:3px solid var(--line)}.c-erow:not(.d1) td{background:rgb(0 0 0/.015)}
 .c-erow:not(.d1) .c-ename{padding-left:8px}
 .c-crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:4px}.c-crumbs .c-back{margin:0 6px 0 0}
+#to-top{position:fixed;right:22px;bottom:22px;z-index:40;display:grid;place-items:center;width:48px;height:48px;min-height:0;padding:0;border:0;border-radius:50%;background:var(--ink);color:#fff;box-shadow:0 4px 14px rgb(0 0 0/.22);cursor:pointer}
+#to-top:hover{background:var(--coral,#c9474e)}#to-top:focus-visible{outline:3px solid var(--coral,#c9474e);outline-offset:3px}#to-top[hidden]{display:none}

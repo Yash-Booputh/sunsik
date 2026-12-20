@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=53';
-import { initCats } from './cats.js?v=53';
-import { till } from './till.js?v=53';
+import { details, missing, label, barcodeKind } from './details.js?v=54';
+import { initCats } from './cats.js?v=54';
+import { till } from './till.js?v=54';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -737,3 +737,14 @@ setInterval(() => { if (session && !document.hidden && !$('home').hidden && !doc
 // Categories: our plan for the till buttons and product categories (cats.js).
 const cats = initCats({ rpc, api, toast, num, money, pic, who, dt, me: () => session?.user, URL_, openItem, $ });
 start();
+
+// Back to top: a round button in the bottom right corner, on every page, once the page is scrolled down.
+{
+  const up = document.createElement('button');
+  up.type = 'button'; up.id = 'to-top'; up.hidden = true; up.title = 'Back to top'; up.setAttribute('aria-label', 'Back to top');
+  up.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  up.onclick = () => scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  document.body.append(up);
+  let ticking = false;
+  addEventListener('scroll', () => { if (ticking) return; ticking = true; requestAnimationFrame(() => { up.hidden = scrollY < 500; ticking = false; }); }, { passive: true });
+}
