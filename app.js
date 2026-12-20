@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=62';
-import { initCats } from './cats.js?v=62';
-import { till } from './till.js?v=62';
+import { details, missing, label, barcodeKind } from './details.js?v=63';
+import { initCats } from './cats.js?v=63';
+import { till } from './till.js?v=63';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -331,6 +331,17 @@ async function lookAlikes(p) {
 function pick(item, keepPrice) {
   dup.keep = item.product_id; for (const b of $('copies').children) b.setAttribute('aria-pressed', +b.dataset.id === item.product_id);
   if (!keepPrice) $('dup-price').value = (item.price > 1 ? item.price : Math.max(...dup.items.map(i => +i.price))).toFixed(2).replace(/\.0\d$/, '');
+  dupPlan();
+}
+// What "Same" will make in Odoo, in plain words (v63): the kept product, every barcode it will scan, the copies archived.
+function dupPlan() {
+  if (!dup) return; const keep = dup.items.find(i => i.product_id === dup.keep), rest = dup.items.filter(i => i !== keep);
+  const codes = [...new Set([keep.barcode, ...rest.map(i => i.barcode)].filter(Boolean))], price = Number($('dup-price').value.trim().replace(',', '.'));
+  const box = $('dup-plan'), line = (...parts) => { const p = el('p'); p.append(...parts); return p; };
+  box.replaceChildren(el('strong', 'If you press Same, Odoo will have ONE product:'),
+    line(el('b', keep.name), ' · ' + (price > 0 ? money(price) : 'price?') + ' · ' + (codes.length ? (codes.length > 1 ? 'barcodes ' : 'barcode ') : 'no barcode'), ...codes.flatMap((c, n) => [n ? ' + ' : '', el('b', c)]), codes.length > 1 ? ' (all scan as this product)' : ''),
+    line(rest.length > 1 ? 'The other copies are archived (hidden from the till); their old sales stay in Odoo.' : 'The other copy (sold ' + rest[0].sold + ' in 12 months) is archived: hidden from the till, its old sales stay in Odoo.'),
+    el('small', 'To keep the other one instead, click its card. Nothing changes in Odoo until someone presses Upload to Odoo.'));
 }
 async function nextDup(force) {
   if (dupBusy || (dup && !force)) return; dup = null; show('dup', false); show('dup-empty', false); $('dup-err').textContent = '';
@@ -363,7 +374,7 @@ async function nextDup(force) {
       dl.append(...pairs([['Barcode', i.barcode || 'None'], ['Price', money(i.price)], ['Sold in 12 months', i.sold], ['Stock in Odoo', i.stock], ...(i.info ? saleFacts(i.info) : [['Last sold', month(i.last_sold)]])]));
       if (pic) { const im = document.createElement('img'); im.src = pic.image_url; im.alt = ''; b.append(im); } b.append(tag, s, dl); b.onclick = () => pick(i); return b;
     }));
-    pick(items[0]); const near = Math.abs(items[0].price - items[1].price) < 0.06, prices = near ? [1] : [...new Set(items.map(i => i.price.toFixed(2)))];
+    $('dup-price').oninput = dupPlan; pick(items[0]); const near = Math.abs(items[0].price - items[1].price) < 0.06, prices = near ? [1] : [...new Set(items.map(i => i.price.toFixed(2)))];
     $('dup-note').textContent = prices.length > 1 ? 'The prices are different. Check which one is right: ' + prices.map(p => 'Rs ' + p).join(' or ') + '.' : 'Both copies have this price.'; $('dup-note').classList.toggle('lost', prices.length > 1); show('dup', true);
   } catch (e) { if (session) { show('dup-empty', true); $('dup-wait').textContent = e.message; } }
 }

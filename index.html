@@ -10,7 +10,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23f26b6e'/%3E%3Cpath d='M9 17l5 5 9-12' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=62">
+<link rel="stylesheet" href="style.css?v=63">
 </head>
 <body>
 <header>
@@ -136,8 +136,8 @@
       <h2>Are these the same product? <span id="dup-left" class="dup-left"></span></h2><p id="dup-code" class="dup-match"></p><p id="dup-passed" class="notice" hidden></p><p id="dup-warn" class="notice" hidden></p>
       <div id="copies" role="group" aria-label="Choose the copy to keep"></div>
       <div class="pricebox"><label for="dup-price">Price to keep (Rs)</label><input id="dup-price" inputmode="decimal" autocomplete="off"><p id="dup-note" class="soft"></p></div>
-      <div class="actions"><button id="dup-keep" class="primary">Same, keep the selected one</button><button id="dup-diff">They are different</button><button id="dup-skip">Skip</button></div>
-      <p id="dup-how" class="soft">Same: the other copies are archived in Odoo when someone presses Upload to Odoo. If a copy has another barcode, it is added to the kept product, so every box still scans. Different: they stay apart (then give them names that tell them apart).</p><p id="dup-err" class="error" role="alert"></p>
+      <div id="dup-plan" class="dup-plan" aria-live="polite"></div><div class="actions"><button id="dup-keep" class="primary">Same: make one product</button><button id="dup-diff">They are different</button><button id="dup-skip">Skip</button></div>
+      <p id="dup-how" class="soft">Different: they stay two products (then give them names that tell them apart). Skip: someone else decides.</p><p id="dup-err" class="error" role="alert"></p>
     </div>
     <div id="dup-empty" class="nothing" hidden><h2>No duplicates left for you</h2><p id="dup-wait" class="soft"></p><div class="bar center"><button id="dup-again">Check again</button><button id="dup-back" hidden>Do the skipped ones</button></div></div>
     <details id="dup-done"><summary>Already decided</summary><ul id="dup-list" class="list"></ul></details>
@@ -216,6 +216,6 @@
   <div class="bar"><button class="primary">Save count</button><button type="button" id="c-close">Close</button></div></form>
 </dialog>
 <div id="toast" role="status" hidden><span id="toast-text"></span><button id="undo">Undo</button></div>
-<script src="app.js?v=62" type="module"></script>
+<script src="app.js?v=63" type="module"></script>
 </body>
 </html>
