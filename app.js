@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=59';
-import { initCats } from './cats.js?v=59';
-import { till } from './till.js?v=59';
+import { details, missing, label, barcodeKind } from './details.js?v=60';
+import { initCats } from './cats.js?v=60';
+import { till } from './till.js?v=60';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -344,14 +344,16 @@ async function nextDup(force) {
     const items = (await api('/rest/v1/dup_items?select=*&group_id=eq.' + g.id)).map(i => ({ ...i, price: +i.price })).sort((x, y) => y.sold - x.sold || (y.last_sold || '').localeCompare(x.last_sold || '') || y.stock - x.stock), ids = items.map(i => i.product_id).join();
     let pics = []; try { pics = [...await api('/rest/v1/products?select=id,image_url&image_url=not.is.null&id=in.(' + ids + ')'), ...(await api('/rest/v1/suggestions?select=id:product_id,image_url&image_url=not.is.null&product_id=in.(' + ids + ')'))]; } catch { /* photos are extra */ }
     dup = { ...g, items };
-    $('dup-code').textContent = g.barcode ? 'Both use barcode ' + g.barcode + (barcodeKind(g.barcode) === 'inhouse' ? ' (in-house code)' : '') : 'They have the same or a similar name.';
+    const codes = [...new Set(items.map(i => i.barcode).filter(Boolean))], isbn = codes.filter(c => /^97[89]/.test(c));
+    $('dup-code').textContent = g.barcode ? 'Both use barcode ' + g.barcode + (barcodeKind(g.barcode) === 'inhouse' ? ' (in-house code)' : '') : codes.length > 1 ? 'Same name, but ' + codes.length + ' different barcodes.' : 'They have the same or a similar name.';
     const from = g.skipped_by.filter(id => id !== session.user); show('dup-passed', from.length > 0); $('dup-passed').textContent = from.length ? (members[from.at(-1)] || 'Someone') + ' skipped this one and passed it to you.' : '';
     const kinds = ['Year', 'Edition', 'Grade', 'Colour', 'Number', 'Size', 'Count'].filter(k => { const v = items.map(i => details(i.name).filter(d => d.kind === k).map(d => d.key).sort().join()).filter(Boolean); return v.length > 1 && new Set(v).size > 1; });
-    show('dup-warn', kinds.length > 0); $('dup-warn').textContent = 'Look carefully. The names show a different ' + kinds.join(', ').toLowerCase() + '.';
+    const warns = [kinds.length ? 'The names show a different ' + kinds.join(', ').toLowerCase() + '.' : '', isbn.length > 1 ? 'Different ISBNs are usually different books or editions (another title in a series, another year). Check the covers before you merge.' : ''].filter(Boolean);
+    show('dup-warn', warns.length > 0); $('dup-warn').textContent = 'Look carefully. ' + warns.join(' ');
     $('copies').replaceChildren(...items.map((i, n) => {
       const b = document.createElement('button'), s = document.createElement('strong'), dl = document.createElement('dl'), tag = document.createElement('small'), pic = pics.find(p => p.id === i.product_id); b.type = 'button'; b.dataset.id = i.product_id;
       tag.textContent = n === 0 && i.sold > items[1].sold ? 'Sells the most' : ''; s.textContent = i.name;
-      dl.append(...pairs([['Price', money(i.price)], ['Sold in 12 months', i.sold], ['Stock in Odoo', i.stock], ...(i.info ? saleFacts(i.info) : [['Last sold', month(i.last_sold)]])]));
+      dl.append(...pairs([['Barcode', i.barcode || 'None'], ['Price', money(i.price)], ['Sold in 12 months', i.sold], ['Stock in Odoo', i.stock], ...(i.info ? saleFacts(i.info) : [['Last sold', month(i.last_sold)]])]));
       if (pic) { const im = document.createElement('img'); im.src = pic.image_url; im.alt = ''; b.append(im); } b.append(tag, s, dl); b.onclick = () => pick(i); return b;
     }));
     pick(items[0]); const near = Math.abs(items[0].price - items[1].price) < 0.06, prices = near ? [1] : [...new Set(items.map(i => i.price.toFixed(2)))];
@@ -380,7 +382,7 @@ async function dupList() {
     if (!rows.length) { const li = document.createElement('li'); li.textContent = 'Nothing yet.'; $('dup-list').append(li); }
   } catch (e) { $('dup-list').textContent = e.message; }
 }
-$('dup-keep').onclick = () => decideDup('merge', fromReview ? 'Saved. The other copy will be archived later.' : 'Saved. The copy you kept goes to Review for its name and photo.'); $('dup-diff').onclick = () => decideDup('different', fromReview ? 'Saved as different products.' : 'Saved. Both go to Review for their name and photo.'); $('dup-skip').onclick = () => decideDup('skip', 'Skipped. It goes to ' + other() + '.');
+$('dup-keep').onclick = () => decideDup('merge', 'Saved. The other copy is archived in Odoo when someone presses Upload to Odoo.'); $('dup-diff').onclick = () => decideDup('different', fromReview ? 'Saved as different products.' : 'Saved. Both go to Review for their name and photo.'); $('dup-skip').onclick = () => decideDup('skip', 'Skipped. It goes to ' + other() + '.');
 $('dup-again').onclick = () => nextDup(); $('dup-back').onclick = async () => { try { await rpc('take_back_dups'); await nextDup(); } catch (e) { $('dup-wait').textContent = e.message; } };
 $('dup-done').ontoggle = () => { if ($('dup-done').open) dupList(); };
 // Quick check: up to 24 products on one page, all locked for this person. Only the ones marked "Not right" go to Review.
@@ -498,10 +500,11 @@ $('c-close').onclick = () => $('count').close(); $('s-shop').onchange = () => st
 // which every upload updates), and "Sent to Odoo" (rpc odoo_sent_list = public.odoo_sent, one row per change written to Odoo).
 const SYNC = [['names', 'Names', 'Approved or edited names that differ from the name in Odoo now.'], ['photos', 'Photos', 'New or edited photos that are not in Odoo yet. Photos a worker put in Odoo are never replaced.'],
   ['cats', 'Categories', 'Till buttons and product categories: new, renamed, moved, new colour or picture, new order, to delete.'], ['moves', 'Products moved', 'Products in another till button or product category than in Odoo.'],
+  ['merges', 'Merges', 'Duplicates decided on the Duplicates page. The copy is archived in Odoo; if it has another barcode, that barcode is added to the kept product so every box still scans.'],
   ['archive', 'To archive', 'Products we agreed to archive that are still active in Odoo.'], ['stock', 'Stock counts', 'Counts saved on the Stock page. Before Odoo is changed, the sales made after the count are taken off.']];
 const SENT = [['all', 'Everything'], ['name', 'Names'], ['photo', 'Photos'], ['category', 'Categories'], ['move', 'Products moved'], ['archive', 'Archived']];
 let yGroup = 'names', yRows = [], yAsked = 0, yCounts = {}, yView = 'wait', ySent = 'all';
-const syncTotal = c => ['names', 'photos', 'cats', 'moves', 'archive', 'stock'].reduce((a, k) => a + (+c?.[k] || 0), 0);
+const syncTotal = c => ['names', 'photos', 'cats', 'moves', 'merges', 'archive', 'stock'].reduce((a, k) => a + (+c?.[k] || 0), 0);
 function syncBadge(c) { yCounts = c; const n = syncTotal(c); $('nsync').hidden = !n; $('nsync').textContent = num(n); }
 const KIND_NAME = { pos: 'Till button', product: 'Product category' };
 function syncView(v) { yView = v; show('y-go', false); $('y-title').textContent = v === 'sent' ? 'Sent to Odoo' : 'Waiting to upload to Odoo'; $('y-view-wait').setAttribute('aria-pressed', v === 'wait'); $('y-view-sent').setAttribute('aria-pressed', v === 'sent'); syncList(); }
@@ -520,8 +523,8 @@ async function syncList(more) {
     }
     const r = await rpc('odoo_pending', { p_type: yGroup, p_from: more ? yRows.length : 0 }); if (mine !== yAsked) return;
     const c = r.counts; syncBadge(c); const total = syncTotal(c);
-    show('y-go', (+c.names || 0) + (+c.photos || 0) + (+c.moves || 0) > 0);
-    groups('y-groups', SYNC, yGroup, c, k => { yGroup = k; syncList(); }); $('y-groups').className = 'groups six'; $('y-help').textContent = SYNC.find(g => g[0] === yGroup)[2];
+    show('y-go', (+c.names || 0) + (+c.photos || 0) + (+c.moves || 0) + (+c.merges || 0) > 0);
+    groups('y-groups', SYNC, yGroup, c, k => { yGroup = k; syncList(); }); $('y-groups').className = 'groups seven'; $('y-help').textContent = SYNC.find(g => g[0] === yGroup)[2];
     $('y-top').textContent = total ? num(total) + (total === 1 ? ' change' : ' changes') + ' waiting to be uploaded to Odoo.' : 'Odoo has everything. Nothing is waiting.';
     show('y-warn', !!c.clash); $('y-warn').textContent = c.clash ? num(c.clash) + (c.clash === 1 ? ' product was' : ' products were') + ' also changed in Odoo since our change (seen in the newest backup). Check them before the upload: they say "Changed in Odoo since".' : '';
     yRows = [...yRows, ...r.rows]; const rows = r.rows.map(syncRow);
@@ -539,6 +542,7 @@ function syncRow(p) {
   if (yGroup === 'photos') t.append(el('small', (p.odoo_image ? 'Replaces the photo we put in Odoo' : 'Odoo has no photo for it yet') + (p.general ? ' \u00b7 general image' : '')));
   if (yGroup === 'cats') t.append(el('small', KIND_NAME[p.kind] + ' \u00b7 ' + p.detail));
   if (yGroup === 'moves') t.append(el('small', KIND_NAME[p.kind] + ': ' + p.was + ' \u2192 ' + p.now));
+  if (yGroup === 'merges') t.append(el('small', 'Copy of: ' + p.keep_name + ' · ' + (p.barcode && p.barcode !== p.keep_barcode ? 'its barcode ' + p.barcode + ' moves to it' : p.barcode ? 'same barcode' : 'no barcode') + (Math.abs(p.price - p.keep_price) > 0.05 ? ' · price to keep Rs ' + p.price + ' differs from Odoo (Rs ' + p.keep_price + '): Claude does it' : '')));
   if (yGroup === 'archive') t.append(el('small', p.note || ''));
   if (yGroup === 'stock') t.append(el('small', (SHOPS[p.shop] || p.shop) + ': counted ' + whole(p.qty) + ', Odoo says ' + whole(p.odoo || 0)));
   if (p.odoo_now) t.append(el('small', 'Changed in Odoo since: ' + p.odoo_now + ' (a worker did it, check first)', 'y-clash'));
@@ -581,25 +585,26 @@ $('y-go').onclick = async () => {
   show('up-warn', false); $('up-msg').textContent = 'Looking at what is waiting...'; body.replaceChildren(); d.showModal();
   try {
     const r = await rpc('odoo_upload_items'), photos = r.photos.map(p => ({ ...p, jpg: null, err: null }));
-    const n = r.names.length + photos.length + r.moves.length;
-    if (!n) { $('up-msg').textContent = 'Nothing to upload: Odoo has every name, photo and product move.'; $('up-cancel').textContent = 'Close'; return; }
-    $('up-msg').textContent = [[r.names.length, 'name'], [photos.length, 'photo'], [r.moves.length, 'product moved', 'products moved']].filter(x => x[0]).map(([k, a, b]) => num(k) + ' ' + (k === 1 ? a : b || a + 's')).join(', ') + ' will go to Odoo. Each one is checked against Odoo first, written, then read back.';
+    const n = r.names.length + photos.length + r.moves.length + r.merges.length;
+    if (!n) { $('up-msg').textContent = 'Nothing to upload: Odoo has every name, photo, product move and merge.'; $('up-cancel').textContent = 'Close'; return; }
+    $('up-msg').textContent = [[r.names.length, 'name'], [photos.length, 'photo'], [r.moves.length, 'product moved', 'products moved'], [r.merges.length, 'duplicate merged', 'duplicates merged']].filter(x => x[0]).map(([k, a, b]) => num(k) + ' ' + (k === 1 ? a : b || a + 's')).join(', ') + ' will go to Odoo. Each one is checked against Odoo first, written, then read back.';
     const list = el('ul', null, 'list up-list'), tiles = el('div', null, 'up-tiles');
     for (const p of r.names.slice(0, 100)) { const li = el('li', null, 'plain y-row y-flat'), t = el('span'); t.append(el('strong', p.name), el('small', 'In Odoo now: ' + (p.iname || ''))); li.append(t); list.append(li); }
     for (const p of r.moves.slice(0, 100)) { const li = el('li', null, 'plain y-row y-flat'), t = el('span'); t.append(el('strong', p.name), el('small', p.was + ' \u2192 ' + p.now)); li.append(pic(p.image), t); list.append(li); }
-    if (r.names.length > 100 || r.moves.length > 100) list.append(el('li', 'And more...', 'soft'));
+    for (const p of r.merges.slice(0, 100)) { const li = el('li', null, 'plain y-row y-flat'), t = el('span'); t.append(el('strong', 'Merge: ' + p.name), el('small', 'Archived as a copy of ' + p.keep_name + (p.barcode && p.barcode !== p.keep_barcode ? '; barcode ' + p.barcode + ' moves to it' : ''))); li.append(pic(p.image), t); list.append(li); }
+    if (r.names.length > 100 || r.moves.length > 100 || r.merges.length > 100) list.append(el('li', 'And more...', 'soft'));
     for (const p of photos) { const f = el('figure'), img = el('img'); img.alt = ''; f.append(img, el('figcaption', p.name)); p.tile = f; p.img = img; tiles.append(f); }
     if (photos.length) body.append(el('p', 'Till photos (what the till will show):', 'soft up-h'), tiles);
     if (list.children.length) body.append(list);
     let left = photos.length; const ready = () => { $('up-go').disabled = left > 0; $('up-go').textContent = left ? 'Making till photos... ' + left : 'Upload ' + num(n) + (n === 1 ? ' change' : ' changes'); };
-    ready(); upItems = { names: r.names, moves: r.moves, photos };
+    ready(); upItems = { names: r.names, moves: r.moves, merges: r.merges, photos };
     let k = 0; const make = async () => { while (k < photos.length) { const p = photos[k++]; try { const b = await tillBlob(p); p.jpg = await b64(b); p.img.src = URL.createObjectURL(b); } catch (e) { p.err = e.message; p.tile.classList.add('bad'); p.tile.append(el('small', 'Photo did not open: skipped')); } left--; if (upItems?.photos === photos) ready(); } };
     await Promise.all([make(), make(), make()]);
   } catch (e) { $('up-msg').textContent = e.message; $('up-cancel').textContent = 'Close'; }
 };
 $('up-go').onclick = async () => {
   if (!upItems || upRunning) return;
-  const items = [...upItems.names.map(p => ({ type: 'name', id: p.id })), ...upItems.moves.map(p => ({ type: 'move', id: p.id })), ...upItems.photos.filter(p => p.jpg).map(p => ({ type: 'photo', id: p.id, jpg: p.jpg }))];
+  const items = [...upItems.names.map(p => ({ type: 'name', id: p.id })), ...upItems.moves.map(p => ({ type: 'move', id: p.id })), ...upItems.merges.map(p => ({ type: 'merge', id: p.id })), ...upItems.photos.filter(p => p.jpg).map(p => ({ type: 'photo', id: p.id, jpg: p.jpg }))];
   if (!items.length) return;
   upRunning = true; $('up-go').disabled = true; $('up-cancel').disabled = true; const all = [], body = $('up-body'); let open = 0, run = null, saveErr = '';
   const stop = e => { e.preventDefault(); e.returnValue = ''; }; addEventListener('beforeunload', stop);
@@ -622,7 +627,7 @@ $('up-go').onclick = async () => {
   const note = el('p', null, 'up-note');
   if (open && ok.length) note.append(el('b', 'Note: '), (open === 1 ? '1 till is' : open + ' tills are') + ' still open in the shops. ' + (open === 1 ? 'It shows' : 'They show') + ' these changes after pressing F5, or by ' + (open === 1 ? 'itself' : 'themselves') + ' tomorrow morning.');
   const list = el('ul', null, 'list up-list');
-  for (const x of [...other, ...ok]) { const li = el('li', null, 'plain y-row y-flat'), t = el('span'), kind = { name: 'Name', photo: 'Photo', move: 'Moved' }[x.type] || 'Odoo';
+  for (const x of [...other, ...ok]) { const li = el('li', null, 'plain y-row y-flat'), t = el('span'), kind = { name: 'Name', photo: 'Photo', move: 'Moved', merge: 'Merged' }[x.type] || 'Odoo';
     t.append(el('strong', (x.result === 'ok' ? '\u2713 ' : '\u2715 ') + kind + (x.label ? ': ' + x.label : '')), el('small', x.m || x.detail || '', x.result === 'ok' ? 'y-ok' : 'y-clash')); li.append(t); list.append(li); }
   body.replaceChildren(...(note.childNodes.length ? [note] : []), list); $('up-go').hidden = true; $('up-cancel').disabled = false; $('up-cancel').textContent = 'Close';
 };
