@@ -449,3 +449,16 @@ main img,dialog#item img{cursor:zoom-in}#found-list img,#copies img{cursor:point
   .y-card #y-go:not([hidden]){position:fixed;left:16px;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:40;margin:0;min-height:52px;box-shadow:0 6px 20px rgba(0,0,0,.18)}
   #sync:not([hidden]){padding-bottom:72px}.y-sec-h small{flex-basis:100%}
 }
+
+/* v96 Sent to Odoo: chips that fit any number, one card per upload, pages */
+.y-sent-sum{margin:0 0 12px}.y-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.y-chip{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:6px 14px;border-radius:999px;white-space:nowrap}
+.y-chip b{font-weight:700;color:var(--soft)}.y-chip[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}.y-chip[aria-pressed=true] b{color:var(--accent)}
+.y-runs{list-style:none;margin:0;padding:0;display:grid;gap:10px}.y-run{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.y-run-h{display:flex;align-items:center;gap:14px;width:100%;padding:14px 16px;border:0;border-radius:0;background:none;text-align:left;min-height:64px}
+.y-run-t{display:grid;gap:3px;min-width:0;flex:1}.y-run-t strong{font-size:16px;overflow-wrap:anywhere}.y-run-t small{color:var(--soft)}
+.y-run-ok{color:#3d7a4e;font-weight:600;white-space:nowrap}.y-run-bad{color:#b4442c;font-weight:700;white-space:nowrap}
+.y-run-arrow{font-size:22px;color:var(--soft);transition:transform .15s}.y-run.open .y-run-arrow{transform:rotate(90deg)}
+.y-run-b{border-top:1px solid var(--line);padding:4px 16px 12px}.y-run-b .list{margin:0}
+.y-pager{display:flex;align-items:center;justify-content:center;gap:14px;margin:16px 0 4px}.y-pager span{color:var(--soft);font-weight:600}.y-pager button{min-height:40px;padding:0 16px}
+@media(max-width:720px){.y-run-h{flex-wrap:wrap;gap:6px 12px}.y-run-t{flex-basis:calc(100% - 40px)}.y-run-arrow{order:-1;display:none}}

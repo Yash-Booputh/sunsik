@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=95';
-import { initCats } from './cats.js?v=95';
-import { till } from './till.js?v=95';
+import { details, missing, label, barcodeKind } from './details.js?v=96';
+import { initCats } from './cats.js?v=96';
+import { till } from './till.js?v=96';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -546,7 +546,7 @@ const SYNC = [['names', 'Names', 'Approved or edited names that differ from the 
   ['merges', 'Merges', 'Duplicates decided on the Duplicates page. The copy is archived in Odoo; if it has another barcode, that barcode is added to the kept product so every box still scans.'],
   ['archive', 'To archive', 'Products we agreed to archive that are still active in Odoo. The button holds any that still have stock or sold in the last 90 days.'], ['stock', 'Stock counts', 'Counts saved on the Stock page. Before Odoo is changed, what was sold or moved after the count is taken off.']];
 const SENT = [['all', 'Everything'], ['name', 'Names'], ['photo', 'Photos'], ['category', 'Categories'], ['move', 'Products moved'], ['price', 'Prices'], ['barcode', 'Barcodes'], ['archive', 'Archived'], ['stock', 'Stock']];
-let yGroup = 'names', yRows = [], yAsked = 0, yCounts = {}, yView = 'wait', ySent = 'all';
+let yGroup = 'names', yRows = [], yAsked = 0, yCounts = {}, yView = 'wait', ySent = 'all', yPage = 0;
 // v95 (Yash: redesign): one list of everything waiting, grouped by kind, only kinds that have something; no tabs.
 const Y_ORDER = ['names', 'photos', 'prices', 'merges', 'moves', 'cats', 'archive', 'stock'];
 const Y_ONE = { names: ['name', 'names'], photos: ['photo', 'photos'], prices: ['price or barcode', 'prices and barcodes'], merges: ['merge', 'merges'], moves: ['product moved', 'products moved'], cats: ['category change', 'category changes'], archive: ['to archive', 'to archive'], stock: ['stock count', 'stock counts'] };
@@ -556,19 +556,20 @@ const syncTotal = c => ['names', 'photos', 'cats', 'moves', 'prices', 'merges', 
 function syncBadge(c) { yCounts = c; const n = syncTotal(c); $('nsync').hidden = !n; $('nsync').textContent = num(n); }
 const KIND_NAME = { pos: 'Till button', product: 'Product category' };
 function syncView(v) { yView = v; show('y-go', false); $('y-title').textContent = v === 'sent' ? 'Sent to Odoo' : 'Upload to Odoo'; show('y-view-wait', v === 'sent'); show('y-view-sent', v !== 'sent');
-  show('y-card', v !== 'sent'); show('y-secs', v !== 'sent'); show('y-groups', v === 'sent'); show('y-help', v === 'sent'); show('y-list', v === 'sent'); if (v !== 'sent') show('y-more', false); syncList(); }
+  show('y-card', v !== 'sent'); show('y-secs', v !== 'sent'); show('y-groups', v === 'sent'); show('y-help', v === 'sent'); show('y-list', v === 'sent'); show('y-more', false); if (v !== 'sent') show('y-pager', false); yPage = 0; syncList(); }
 async function syncList(more) {
   const mine = ++yAsked; if (!more) { yRows = []; $('y-list').replaceChildren(...skel(6)); }
   try {
     if (yView === 'sent') {
-      const r = await rpc('odoo_sent_list', { p_type: ySent, p_from: more ? yRows.length : 0 }); if (mine !== yAsked) return;
+      // v96 (Yash: pagination, numbers must fit): one card per upload, 10 a page; open a card to see what it sent (50 a page).
+      const r = await rpc('odoo_sent_batches', { p_type: ySent, p_page: yPage }); if (mine !== yAsked) return;
       const c = r.counts || {}; c.all = Object.values(c).reduce((a, b) => a + b, 0); show('y-go', false);
-      groups('y-groups', SENT, ySent, c, k => { ySent = k; syncList(); }); $('y-groups').className = 'groups nine';
-      $('y-help').textContent = 'Everything written to Odoo, newest first, with the batch and the read-back result.'; $('y-top').textContent = num(c.all) + ' changes sent to Odoo so far.'; show('y-warn', false);
-      const last = yRows.at(-1); yRows = [...yRows, ...r.rows]; const out = []; let day = last ? when(last.at) : '';
-      for (const p of r.rows) { const d = when(p.at); if (d !== day) { day = d; out.push(el('li', new Date(p.at).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }), 'y-day')); } out.push(sentRow(p)); }
-      more ? $('y-list').append(...out) : $('y-list').replaceChildren(...(out.length ? out : [el('li', 'Nothing sent yet.', 'soft')]));
-      show('y-more', r.rows.length === 50); return;
+      $('y-groups').replaceChildren(...SENT.filter(([k]) => k === 'all' || c[k]).map(([k, name]) => { const b = el('button', null, 'y-chip'); b.type = 'button'; b.setAttribute('aria-pressed', k === ySent);
+        b.append(el('span', name), el('b', num(c[k] || 0))); b.onclick = () => { ySent = k; yPage = 0; syncList(); }; return b; }));
+      $('y-help').textContent = num(c.all) + ' changes written to Odoo in ' + num(r.batches) + ' uploads' + (r.since ? ' since ' + new Date(r.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }) : '') + '. Each one was checked by reading it back from Odoo.';
+      $('y-list').replaceChildren(...(r.rows.length ? r.rows.map(sentRun) : [el('li', 'Nothing sent yet.', 'soft')]));
+      const pages = Math.max(1, Math.ceil(r.batches / 10)); show('y-pager', pages > 1); $('y-page').textContent = 'Page ' + (yPage + 1) + ' of ' + pages;
+      $('y-newer').disabled = yPage === 0; $('y-older').disabled = yPage >= pages - 1; return;
     }
     if (!more && !$('y-secs').childElementCount) $('y-secs').replaceChildren(...skel(6, 'div'));
     const first = await rpc('odoo_pending', { p_type: 'names', p_from: 0 }); if (mine !== yAsked) return;
@@ -613,17 +614,32 @@ function syncRow(p, yGroup) {
 const SENT_TYPE = { name: 'Name', photo: 'Photo', category: 'Categories', move: 'Moved', archive: 'Archived', stock: 'Stock', barcode: 'Barcode', price: 'Price' };
 // One line for a waiting price/barcode change (Upload page, upload window, product card).
 const pbText = p => [p.price != null ? 'Price ' + money(p.odoo_price) + ' \u2192 ' + money(p.price) : '', p.barcode != null ? (p.barcode ? 'Barcode ' + (p.odoo_barcode || 'none') + ' \u2192 ' + p.barcode + (p.keep_old ? ' (old one still scans)' : '') : 'Barcode ' + p.odoo_barcode + ' taken off') : ''].filter(Boolean).join(' \u00b7 ');
+const SENT_MANY = { name: ['name', 'names'], photo: ['photo', 'photos'], category: ['category', 'categories'], move: ['product moved', 'products moved'], archive: ['archived', 'archived'], stock: ['stock count', 'stock counts'], barcode: ['barcode', 'barcodes'], price: ['price', 'prices'] };
+function sentRun(g) {   // one upload: when, who, what, result; opens to its changes
+  const li = el('li', null, 'y-run'), head = el('button', null, 'y-run-h'), body = el('div', null, 'y-run-b'); head.type = 'button'; head.setAttribute('aria-expanded', 'false'); body.hidden = true;
+  const t1 = new Date(g.first_at), t2 = new Date(g.last_at), d = t2.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }), hm = x => x.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const what = Object.entries(g.types || {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => num(n) + ' ' + (SENT_MANY[k] || [k, k])[n === 1 ? 0 : 1]).join(' \u00b7 ');
+  const left = el('span', null, 'y-run-t'); left.append(el('strong', what), el('small', d + ', ' + (hm(t1) === hm(t2) ? hm(t2) : hm(t1) + '\u2013' + hm(t2)) + ' \u00b7 ' + (g.batch >= 100 ? 'Upload button, ' + who(g.by) : g.batch > 0 ? 'By Claude' : 'Before the button') + (g.batch > 0 ? ' \u00b7 batch ' + g.batch : '')));
+  head.append(left, el('span', g.bad ? num(g.bad) + ' held' : '\u2713 All OK', g.bad ? 'y-run-bad' : 'y-run-ok'), el('span', '\u203a', 'y-run-arrow'));
+  let from = 0; const list = el('ul', null, 'list'), nav = el('div', null, 'y-pager y-run-pager'), prev = el('button', '\u2039 Back'), next = el('button', 'Next \u203a'), at = el('span'); prev.type = next.type = 'button'; nav.append(prev, at, next); body.append(list, nav);
+  const load = async () => { list.replaceChildren(...skel(3)); try { const r = await rpc('odoo_sent_list', { p_type: ySent, p_from: from, p_batch: g.batch }); list.replaceChildren(...r.rows.map(sentRow));
+      const n = ySent === 'all' ? g.n : (g.types || {})[ySent] || g.n, pages = Math.ceil(n / 50); nav.hidden = pages <= 1; at.textContent = (from / 50 + 1) + ' of ' + pages; prev.disabled = from === 0; next.disabled = from + 50 >= n; } catch (e) { list.replaceChildren(el('li', e.message, 'error')); } };
+  prev.onclick = () => { from = Math.max(0, from - 50); load(); }; next.onclick = () => { from += 50; load(); };
+  head.onclick = () => { const open = body.hidden; body.hidden = !open; head.setAttribute('aria-expanded', String(open)); li.classList.toggle('open', open); if (open && !list.childElementCount) load(); };
+  li.append(head, body); return li;
+}
 function sentRow(p) {
   const li = el('li', null, 'plain y-row' + (p.product ? '' : ' y-flat')), t = el('span');
   if (p.product) { hit(li, () => openItem(p.product)); li.append(pic(p.image)); }
   t.append(el('strong', p.name || ''));
-  const bits = [SENT_TYPE[p.type] || p.type, p.kind ? KIND_NAME[p.kind] : '', p.batch ? 'batch ' + p.batch : '', new Date(p.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })].filter(Boolean).join(' \u00b7 ');
+  const bits = [SENT_TYPE[p.type] || p.type, p.kind ? KIND_NAME[p.kind] : '', new Date(p.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })].filter(Boolean).join(' \u00b7 ');
   t.append(el('small', bits)); if (p.detail) t.append(el('small', p.detail));
   t.append(el('small', p.result === 'ok' ? 'Read back OK' : 'Result: ' + p.result, p.result === 'ok' ? 'y-ok' : 'y-clash'));
   li.append(t); return li;
 }
 $('y-view-wait').onclick = () => syncView('wait'); $('y-view-sent').onclick = () => syncView('sent');
 $('y-more').onclick = () => syncList(true);
+$('y-newer').onclick = () => { yPage = Math.max(0, yPage - 1); syncList(); $('sync').scrollIntoView({ block: 'start' }); }; $('y-older').onclick = () => { yPage++; syncList(); $('sync').scrollIntoView({ block: 'start' }); };
 
 // Upload to Odoo button (v57): edge function odoo-upload writes names, till photos and products moved with the skill's checks and reads them back.
 // What to write comes from our database (rpc odoo_upload_items); the page only makes the till photos (site/till.js) and shows what happens.
