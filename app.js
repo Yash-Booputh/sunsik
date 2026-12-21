@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=99';
-import { initCats } from './cats.js?v=99';
-import { till } from './till.js?v=99';
+import { details, missing, label, barcodeKind } from './details.js?v=100';
+import { initCats } from './cats.js?v=100';
+import { till } from './till.js?v=100';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -1270,7 +1270,7 @@ const QKEY = 'sunsik-qidx2', QPICS = new Map(), QRECENT = 'sunsik-qrecent', phon
 function qPrep(rows) { return rows.map(([id, name, old, barcode, price, total, q12, image, kind]) => ({ id, name, old, barcode, price, total, q12, image, kind, hay: (name + ' ' + (old || '') + ' ' + (barcode || '') + ' ' + id).toLowerCase(), ln: (name || '').toLowerCase() })); }
 function qLoad(force) {
   if (!force && qIdx && Date.now() - qIdxAt < 1800e3) return Promise.resolve();
-  if (!qIdx) { try { const c = JSON.parse(localStorage.getItem(QKEY) || 'null'); if (c?.user === session?.user && c.rows) { qIdx = qPrep(c.rows); qIdxAt = Date.parse(c.at) || 0; if (!force && Date.now() - qIdxAt < 1800e3) return Promise.resolve(); } } catch { /* no cache */ } }
+  if (!qIdx) { try { const c = JSON.parse(localStorage.getItem(QKEY) || 'null'); if (c?.user === session?.user && c.rows) { qIdx = qPrep(c.rows); qIdxAt = Date.parse(c.at) || 0; if (!force && Date.now() - qIdxAt < 60e3) return Promise.resolve(); }   /* v100: the saved list is shown at once, and a fresh one is asked for on every page load (it was kept 30 minutes, so a refresh did not help) */ } catch { /* no cache */ } }
   return qLoading ||= rpc('search_index').then(r => { qIdx = qPrep(r.rows); qIdxAt = Date.now(); try { localStorage.setItem(QKEY, JSON.stringify({ user: session?.user, at: new Date().toISOString(), rows: r.rows })); } catch { /* storage full: keep in memory */ } if (document.activeElement === $('q') || !$('q-results').hidden) search(); })
     .catch(() => null).finally(() => { qLoading = null; });
 }
