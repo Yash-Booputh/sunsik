@@ -401,3 +401,5 @@ main img,dialog#item img{cursor:zoom-in}#found-list img,#copies img{cursor:point
 #d-money:empty{display:grid}#d-money:empty::before,#d-money:empty::after{content:"";height:120px;border-radius:14px;background:linear-gradient(90deg,#f1ebe4 25%,#f9f5f0 50%,#f1ebe4 75%) 0 0/300% 100%;animation:skel 1.3s ease-in-out infinite}
 @keyframes skel{from{background-position:100% 0}to{background-position:0 0}}
 @media(prefers-reduced-motion:reduce){.boot img,.boot-bar i,.skel,[id]:empty::before,[id]:empty::after{animation:none!important}}
+.boot-name{margin:0;font-size:22px;font-weight:700;letter-spacing:-.01em;text-align:center;color:var(--ink);animation:boot-in .6s ease-out .08s both}.boot-name+.boot-bar{margin-top:2px}
+.login-logo{display:block;width:120px;height:120px;margin:0 auto 10px;border-radius:50%}#login h2{text-align:center}#login>p.soft{text-align:center}
