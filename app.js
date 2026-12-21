@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=97';
-import { initCats } from './cats.js?v=97';
-import { till } from './till.js?v=97';
+import { details, missing, label, barcodeKind } from './details.js?v=98';
+import { initCats } from './cats.js?v=98';
+import { till } from './till.js?v=98';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -36,7 +36,7 @@ async function api(path, opt) {
 // v97 (Yash: a name changed did not show on Upload until a refresh): every change that can reach Odoo marks the Upload list stale;
 // it is drawn again by itself (or only its badge, on other pages) a moment after the save.
 const SYNC_WRITES = /^(decide|decide_dup|decide_quick|undo_quick|quick_photo|set_price_barcode|save_count|cat_save|cat_assign_set|cat_remove|cat_undo|cat_order|dup_leave_out|dup_put_back|reopen_dup)$/;
-const rpc = (name, args = {}) => api('/rest/v1/rpc/' + name, { method: 'POST', body: JSON.stringify(args) }).then(r => { if (SYNC_WRITES.test(name)) syncStale(); return r; });
+const rpc = (name, args = {}) => api('/rest/v1/rpc/' + name, { method: 'POST', body: JSON.stringify(args) }).then(r => { if (SYNC_WRITES.test(name)) { syncStale(); qPatch(name, args); } return r; });
 function syncStale() {
   clearTimeout(syncStale.t);
   syncStale.t = setTimeout(() => { if (sessionStorage.getItem('sunsik-at') === 'sync' && yView === 'wait') syncList(); else rpc('odoo_pending', { p_type: 'archive', p_from: 0 }).then(r => r && syncBadge(r.counts)).catch(() => {}); }, 1200);
@@ -1273,6 +1273,17 @@ function qLoad(force) {
   if (!qIdx) { try { const c = JSON.parse(localStorage.getItem(QKEY) || 'null'); if (c?.user === session?.user && c.rows) { qIdx = qPrep(c.rows); qIdxAt = Date.parse(c.at) || 0; if (!force && Date.now() - qIdxAt < 1800e3) return Promise.resolve(); } } catch { /* no cache */ } }
   return qLoading ||= rpc('search_index').then(r => { qIdx = qPrep(r.rows); qIdxAt = Date.now(); try { localStorage.setItem(QKEY, JSON.stringify({ user: session?.user, at: new Date().toISOString(), rows: r.rows })); } catch { /* storage full: keep in memory */ } if (document.activeElement === $('q') || !$('q-results').hidden) search(); })
     .catch(() => null).finally(() => { qLoading = null; });
+}
+// v98 (Yash: a new name or photo did not show in the search until a refresh): a saved name or photo is put into the search list at once.
+function qPatch(name, a) {
+  const ch = name === 'decide' ? [{ id: a.p_id, name: a.p_action === 'skip' ? null : a.p_name, pic: !!a.p_image }] : name === 'quick_photo' ? [{ id: a.p_id, pic: true }]
+    : name === 'decide_quick' ? (a.p_items || []).map(x => ({ id: x.id, name: x.ok ? x.name : null, pic: !!x.image })) : [];
+  if (!ch.length || !qIdx) return; let hit = false;
+  for (const c of ch) { const p = qIdx.find(x => x.id === c.id); if (!p) continue; hit = true; QPICS.delete(c.id);
+    if (c.pic) p.image = true; if (c.name && c.name.trim()) { if (!p.old && p.name !== c.name.trim()) p.old = p.name; p.name = c.name.trim(); p.ln = p.name.toLowerCase(); p.hay = (p.name + ' ' + (p.old || '') + ' ' + (p.barcode || '') + ' ' + p.id).toLowerCase(); } }
+  if (!hit) return;
+  try { const c = JSON.parse(localStorage.getItem(QKEY) || 'null'); if (c?.rows) { c.rows = qIdx.map(p => [p.id, p.name, p.old, p.barcode, p.price, p.total, p.q12, p.image, p.kind]); localStorage.setItem(QKEY, JSON.stringify(c)); } } catch { /* memory only */ }
+  if (!$('q-results').hidden && $('q').value.trim()) search();
 }
 function qFind(v) {
   const q = v.toLowerCase(), words = q.split(/\s+/).filter(Boolean), out = [];
