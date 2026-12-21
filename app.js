@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=77';
-import { initCats } from './cats.js?v=77';
-import { till } from './till.js?v=77';
+import { details, missing, label, barcodeKind } from './details.js?v=78';
+import { initCats } from './cats.js?v=78';
+import { till } from './till.js?v=78';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -1064,16 +1064,16 @@ $('pb-undo').onclick = async () => { try { await pbSave(pbItem.price, pbItem.bar
 $('pb-close').onclick = () => $('pb').close();
 $('i-x').onclick = () => $('item').close(); $('item').onclick = e => { if (e.target === $('item')) $('item').close(); };
 
-// Search as you type, in the bar at the top (v77): every Odoo product is kept in this browser (rpc search_index, about 300 KB, refreshed every
-// 10 minutes, cached in localStorage) and searched here on every key, so results come at once. Same matching as rpc browse: every word must
+// Search as you type, in the bar at the top (v77): every Odoo product is kept in this browser (rpc search_index, names and numbers only, refreshed every
+// 30 minutes, cached in localStorage; photos of the results shown come from rpc search_pics) and searched here on every key, so results come at once. Same matching as rpc browse: every word must
 // appear in the name, old name, barcode or number. Order: exact barcode/number/name, then names starting with what was typed, then best sellers.
 // Phone: the search opens full screen with a Cancel button. Empty box: the products opened last.
 let qSel = -1, qRows = [], qAll = 0, qIdx = null, qIdxAt = 0, qLoading = null;
-const QKEY = 'sunsik-qidx', QRECENT = 'sunsik-qrecent', phone = () => matchMedia('(max-width:720px)').matches;
+const QKEY = 'sunsik-qidx2', QPICS = new Map(), QRECENT = 'sunsik-qrecent', phone = () => matchMedia('(max-width:720px)').matches;
 function qPrep(rows) { return rows.map(([id, name, old, barcode, price, total, q12, image, kind]) => ({ id, name, old, barcode, price, total, q12, image, kind, hay: (name + ' ' + (old || '') + ' ' + (barcode || '') + ' ' + id).toLowerCase(), ln: (name || '').toLowerCase() })); }
 function qLoad(force) {
-  if (!force && qIdx && Date.now() - qIdxAt < 600e3) return Promise.resolve();
-  if (!qIdx) { try { const c = JSON.parse(localStorage.getItem(QKEY) || 'null'); if (c?.user === session?.user && c.rows) { qIdx = qPrep(c.rows); qIdxAt = Date.parse(c.at) || 0; if (!force && Date.now() - qIdxAt < 600e3) return Promise.resolve(); } } catch { /* no cache */ } }
+  if (!force && qIdx && Date.now() - qIdxAt < 1800e3) return Promise.resolve();
+  if (!qIdx) { try { const c = JSON.parse(localStorage.getItem(QKEY) || 'null'); if (c?.user === session?.user && c.rows) { qIdx = qPrep(c.rows); qIdxAt = Date.parse(c.at) || 0; if (!force && Date.now() - qIdxAt < 1800e3) return Promise.resolve(); } } catch { /* no cache */ } }
   return qLoading ||= rpc('search_index').then(r => { qIdx = qPrep(r.rows); qIdxAt = Date.now(); try { localStorage.setItem(QKEY, JSON.stringify({ user: session?.user, at: new Date().toISOString(), rows: r.rows })); } catch { /* storage full: keep in memory */ } if (document.activeElement === $('q') || !$('q-results').hidden) search(); })
     .catch(() => null).finally(() => { qLoading = null; });
 }
@@ -1102,7 +1102,14 @@ function qRow(p, i, words) {
   name.append(hl(p.name, words));
   const meta = el('small'); meta.append(el('b', money(p.price)), ' \u00b7 Stock ' + whole(p.total || 0) + (p.barcode ? ' \u00b7 ' : '')); if (p.barcode) meta.append(hl(p.barcode, words));
   t.append(name, meta); if (p.old && words.some(w => !p.name.toLowerCase().includes(w) && p.old.toLowerCase().includes(w))) { const od = el('small', null, 'q-old'); od.append('Odoo: ', hl(p.old, words)); t.append(od); }
-  o.append(pic(p.image), t, kindTag(p.kind)); o.onmousedown = e => e.preventDefault(); o.onclick = () => qGo(p); return o;
+  const ph = QPICS.has(p.id) ? pic(QPICS.get(p.id)) : el('span', null, 'noimg'); if (p.image && !QPICS.has(p.id)) ph.dataset.pic = p.id;
+  o.append(ph, t, kindTag(p.kind)); o.onmousedown = e => e.preventDefault(); o.onclick = () => qGo(p); return o;
+}
+async function qPhotos() {   // photos for the rows on screen, asked once per product
+  const want = [...$('q-results').querySelectorAll('[data-pic]')].map(x => +x.dataset.pic).filter(id => !QPICS.has(id)); if (!want.length) return;
+  want.forEach(id => QPICS.set(id, null));
+  try { const r = await rpc('search_pics', { p_ids: want }); for (const id of want) QPICS.set(id, r[id] || null); } catch { want.forEach(id => QPICS.delete(id)); return; }
+  for (const x of $('q-results').querySelectorAll('[data-pic]')) { const u = QPICS.get(+x.dataset.pic); if (u) x.replaceWith(pic(u)); }
 }
 function search() {
   const v = $('q').value.trim(); show('q-clear', !!$('q').value); qSel = -1;
@@ -1110,12 +1117,13 @@ function search() {
     let ids = []; try { ids = JSON.parse(localStorage.getItem(QRECENT) || '[]'); } catch { /* none */ }
     qRows = qIdx ? ids.map(id => qIdx.find(p => p.id === id)).filter(Boolean) : []; qAll = 0;
     if (!qRows.length) { if (phone() && document.body.classList.contains('searching')) { $('q-results').replaceChildren(el('p', 'Type a name, a barcode or a number.', 'q-hint')); show('q-results', true); } else closeSearch(); return; }
-    $('q-results').replaceChildren(el('p', 'Opened lately', 'q-head'), ...qRows.map((p, i) => qRow(p, i, []))); show('q-results', true); $('q').setAttribute('aria-expanded', 'true'); return;
+    $('q-results').replaceChildren(el('p', 'Opened lately', 'q-head'), ...qRows.map((p, i) => qRow(p, i, []))); show('q-results', true); $('q').setAttribute('aria-expanded', 'true'); qPhotos(); return;
   }
   if (!qIdx) { $('q-results').replaceChildren(el('p', 'Getting the products ready\u2026', 'q-hint')); show('q-results', true); qLoad(); return; }
   const found = qFind(v), words = v.toLowerCase().split(/\s+/).filter(Boolean); qAll = found.length; qRows = found.slice(0, phone() ? 30 : 10);
   const all = el('button', qAll ? 'See all ' + num(qAll) + (qAll === 1 ? ' result' : ' results') + ' \u2192' : 'Nothing found for \u201c' + v + '\u201d', 'q-all'); all.type = 'button'; all.disabled = !qAll; all.onmousedown = e => e.preventDefault(); all.onclick = seeAll;
   $('q-results').replaceChildren(...qRows.map((p, i) => qRow(p, i, words)), all); $('q-results').scrollTop = 0; show('q-results', true); $('q').setAttribute('aria-expanded', 'true');
+  clearTimeout(qPhotos.t); qPhotos.t = setTimeout(qPhotos, 150);
 }
 function seeAll() { const v = $('q').value.trim(); closeSearch(); qOpen(false); $('q').blur(); openBrowse({ q: v, kind: '' }); }
 $('q').oninput = () => { if (!document.body.classList.contains('searching')) qOpen(true); search(); };
