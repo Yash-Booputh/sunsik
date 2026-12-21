@@ -469,3 +469,6 @@ main img,dialog#item img{cursor:zoom-in}#found-list img,#copies img{cursor:point
 .r-facts{margin:14px 0 0}.r-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .r-tile{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:2px}.r-tile b{font-size:20px;font-variant-numeric:tabular-nums}.r-tile small{color:var(--soft);font-size:12px}
 .r-tile.neg b{color:#b4442c}.r-line{margin:10px 2px 0;font-size:14px}.r-line.soft{margin-top:4px;color:var(--soft)}
+/* v105 small Cancel at the top left of a product opened for a change */
+.cancel-open{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px 0 10px;margin:0 0 12px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);font-size:14px;font-weight:600}
+.cancel-open:hover{border-color:var(--accent);color:var(--accent)}.cancel-open[hidden]{display:none}
