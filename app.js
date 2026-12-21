@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=92';
-import { initCats } from './cats.js?v=92';
-import { till } from './till.js?v=92';
+import { details, missing, label, barcodeKind } from './details.js?v=93';
+import { initCats } from './cats.js?v=93';
+import { till } from './till.js?v=93';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -988,7 +988,7 @@ async function feedCard(more) {
   if (!feedEnd) { const b = el('button', 'Show older', 'd-more'); b.type = 'button'; b.onclick = () => { b.disabled = true; feedCard(true); }; out.push(b); }
   const keep = more ? box.scrollTop : 0; box.replaceChildren(...out); box.scrollTop = keep;
 }
-// Night update tile: the last run of odoo-nightly (every day 20:00 Mauritius) and what it found; Run now for Yash and Tisha.
+// Night update tile: the last run of odoo-nightly (every day 21:00 Mauritius) and what it found; Run now for Yash and Tisha.
 const muStamp = at => { const x = new Date(Date.parse(at) + 4 * 36e5).toISOString(), d = x.slice(0, 10); return (d === muDay() ? 'today' : d === addDays(muDay(), -1) ? 'yesterday' : dt(d)) + ' at ' + x.slice(11, 16); };
 const one = (n, t) => num(n) + ' ' + (n === 1 ? t.replace(/^(new )?(products|names|prices|barcodes|categories)/, (m, a, w) => (a || '') + (w === 'categories' ? 'category' : w.slice(0, -1))) : t);
 function nightCard(n) {
@@ -1003,9 +1003,9 @@ function nightCard(n) {
     ['gone_cats', 'categories gone from Odoo', x => x.name]].filter(([k]) => (D[k] || []).length);
   head.append(el('h3', 'Night update'), el('span', !n ? 'Not run yet' : n.ok ? 'Done ' + muStamp(n.at) : 'Failed ' + muStamp(n.at), !n ? 'd-closed' : n.ok ? 'd-open' : 'd-bad'));
   const sum = el('p', null, 'd-nsum');
-  sum.textContent = !n ? 'Every day at 20:00 it reads Odoo and updates the whole site: products, prices, stock, sales facts, categories, new products and duplicates.'
+  sum.textContent = !n ? 'Every day at 21:00 it reads Odoo and updates the whole site: products, prices, stock, sales facts, categories, new products and duplicates.'
     : !n.ok ? (D.error || 'Something went wrong.') + ' Nothing was changed by this run.'
-    : num(D.products || 0) + ' products checked' + (parts.length ? ' \u00b7 ' + parts.map(([k, t]) => one(D[k].length, t)).join(' \u00b7 ') : ' \u00b7 no changes by the workers') + (D.dup_groups ? ' \u00b7 ' + one(D.dup_groups, 'new duplicate groups').replace('groups', D.dup_groups === 1 ? 'group' : 'groups') : '') + '. Next: 20:00.';
+    : num(D.products || 0) + ' products checked' + (parts.length ? ' \u00b7 ' + parts.map(([k, t]) => one(D[k].length, t)).join(' \u00b7 ') : ' \u00b7 no changes by the workers') + (D.dup_groups ? ' \u00b7 ' + one(D.dup_groups, 'new duplicate groups').replace('groups', D.dup_groups === 1 ? 'group' : 'groups') : '') + '. Next: 21:00.';
   if (canMoney) { const b = el('button', 'Run now', 'd-run'); b.type = 'button'; b.title = 'Read Odoo now and update the site (about 20 seconds)';
     b.onclick = async () => { b.disabled = true; b.textContent = 'Running\u2026'; try { const r = await api('/functions/v1/odoo-nightly', { method: 'POST', body: '{}', slow: true }); if (r.busy) toast('It already ran in the last 15 minutes.'); else await new Promise(z => setTimeout(z, 25000)); } catch (e) { toast(e.message); } home(); };
     head.append(b); }
@@ -1150,7 +1150,7 @@ let itemAsked = 0;
 async function openItem(id, seen) {
   const mine = ++itemAsked; let p; try { p = await rpc('product_full', { p_id: id }); } catch (e) { toast(e.message); return; } if (mine !== itemAsked) return;
   if (!p && seen) return openNew(id, seen);
-  if (!p) { toast('This product is not in our list yet. New Odoo products come in with the night update at 20:00.'); return; }
+  if (!p) { toast('This product is not in our list yet. New Odoo products come in with the night update at 21:00.'); return; }
   closeSearch(); const f = p.info || {}, pr = p.product || {};
   $('i-img').hidden = !p.image; $('i-none').hidden = !!p.image; p.image ? $('i-img').src = p.image : $('i-img').removeAttribute('src');
   $('i-kind').replaceChildren(kindTag(p.kind), ' ' + (KINDS[p.kind]?.[1] || ''));
@@ -1180,7 +1180,7 @@ async function openItem(id, seen) {
   $('i-hist').replaceChildren(...(p.history?.length ? p.history.map(h => { const li = el('li'); li.append(el('strong', (ACTION[h.action] || h.action.replace(/_/g, ' ')) + (h.name ? ': ' + h.name : '')), el('small', who(h.by) + ' · ' + dt(h.at) + (h.note ? ' · ' + h.note : ''))); return li; }) : [el('li', 'Nothing done to this product yet.', 'soft')]));
   if (!$('item').open) $('item').showModal(); $('item').scrollTop = 0;
 }
-// A product a worker made in Odoo today: not in our tables until the night update (20:00), so show what the live read saw.
+// A product a worker made in Odoo today: not in our tables until the night update (21:00), so show what the live read saw.
 function openNew(id, c) {
   closeSearch(); const pr = /Rs ([\d,.]+)/.exec(c.detail || ''), bc = /barcode (\S+)/.exec(c.detail || '');
   $('i-img').hidden = !c.img; $('i-none').hidden = !!c.img; c.img ? $('i-img').src = c.img : $('i-img').removeAttribute('src');
@@ -1188,7 +1188,7 @@ function openNew(id, c) {
   $('i-name').textContent = c.name; $('i-old').textContent = '';
   $('i-price').textContent = pr ? 'Rs ' + pr[1] : ''; $('i-code').textContent = bc ? 'Barcode ' + bc[1].replace(/[\u00b7,]$/, '') : '';
   $('i-facts').replaceChildren(...pairs([['What happened', c.detail], ['By', c.by + ', today ' + c.at.slice(11)], ['Odoo number', String(id)],
-    ['Full card', 'Comes with the night update at 20:00 today: sales, stock, categories and history will show here then.']]));
+    ['Full card', 'Comes with the night update at 21:00 today: sales, stock, categories and history will show here then.']]));
   $('i-cats').replaceChildren(); $('i-do').hidden = true; $('i-pb').hidden = true; $('i-count').hidden = true; $('i-wait').textContent = '';
   const row = t => { const tr = el('tr'); const td = el('td', t, 'soft'); td.colSpan = 3; tr.append(td); return tr; };
   $('i-stock').replaceChildren(row('Stock comes with the night update.')); $('i-sales').replaceChildren(row('Sales come with the night update.')); $('i-hist').replaceChildren(el('li', 'Made in Odoo today by ' + c.by + '.', 'soft'));
