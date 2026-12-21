@@ -431,3 +431,6 @@ main img,dialog#item img{cursor:zoom-in}#found-list img,#copies img{cursor:point
 
 /* v88 Activity: Ignore link */
 .act-check button.linkish{min-height:0;padding:0;border:0;border-radius:0;background:none;font-size:13px}
+
+/* v89 Activity: step of a new product or photo */
+.act-step{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px}.act-st{font-size:13px;font-weight:600;color:#8a5600}.act-st.ok{color:#2f7d4f}.act-clean{min-height:36px;padding:0 16px;border-radius:999px;font-size:14px;font-weight:600;background:var(--accent);border-color:var(--accent);color:#fff}

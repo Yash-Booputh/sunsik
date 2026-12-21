@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=88';
-import { initCats } from './cats.js?v=88';
-import { till } from './till.js?v=88';
+import { details, missing, label, barcodeKind } from './details.js?v=89';
+import { initCats } from './cats.js?v=89';
+import { till } from './till.js?v=89';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -417,7 +417,7 @@ $('dup-keep').onclick = () => decideDup('merge', 'Saved. The other copy is archi
 $('dup-again').onclick = () => nextDup(); $('dup-back').onclick = async () => { try { await rpc('take_back_dups'); await nextDup(); } catch (e) { $('dup-wait').textContent = e.message; } };
 $('dup-done').ontoggle = () => { if ($('dup-done').open) dupList(); };
 // Check products (v87, was Quick check + Review): up to 24 products on one page, all locked for this person. "Later" leaves one for the other person; Open = the full product page (Review), then back here.
-let quick = [], quickBusy = false, quickKeep = 0, quickTarget = null, quickKind = localStorage.getItem('sunsik-qkind') || '', backCheck = false;
+let quick = [], quickBusy = false, quickKeep = 0, quickTarget = null, quickKind = localStorage.getItem('sunsik-qkind') || '', backCheck = false, quickFirst = null;
 function quickButton() { const bad = quick.filter(q => q.bad).length, ok = quick.length - bad, bare = quick.filter(q => !q.bad && !q.image).length; $('q-ok').textContent = bad === 0 ? 'All right, approve ' + ok : ok === 0 ? 'Leave ' + bad + ' for later' : 'Approve ' + ok + ', leave ' + bad + ' for later'; if (bare && ok) $('q-ok').textContent += ' (' + bare + ' without photo)'; $('q-ok').disabled = quickBusy || quick.some(q => q.adding); }
 function quickCard(q) {
   const card = document.createElement('article'), pic = document.createElement('button'), im = document.createElement('img'), old = document.createElement('small'), name = document.createElement('textarea'), foot = document.createElement('div'), price = document.createElement('span'), wrong = document.createElement('button'), note = document.createElement('em'), gl = document.createElement('a'), fb = document.createElement('a'), ed = document.createElement('button');
@@ -457,8 +457,9 @@ document.querySelectorAll('#q-kinds button').forEach(b => b.onclick = async () =
 async function nextQuick() {
   if (quickBusy || !session) return; $('q-err').textContent = ''; show('q-empty', false); quickKinds();
   try {
-    quickTarget = null; const [got, n] = await Promise.all([rpc('claim_quick', { p_kind: quickKind || null }), rpc('check_counts').catch(() => null)]); quick = got; quickKeep = Date.now(); show('q-page', quick.length > 0); quickKinds(n);
+    quickTarget = null; const first = quickFirst; quickFirst = null; const [got, n] = await Promise.all([rpc('claim_quick', { p_kind: quickKind || null, p_first: first }), rpc('check_counts').catch(() => null)]); quick = got; quickKeep = Date.now(); show('q-page', quick.length > 0); quickKinds(n);
     $('q-list').replaceChildren(...quick.map(quickCard)); quickButton(); scrollTo(0, 0);
+    if (first && quick[0]?.id === first) { quickTarget = quick[0]; quick[0].show(); quick[0].card.classList.add('flash'); }
     if (!quick.length) { $('q-wait').textContent = quickKind && n?.all ? 'None of these left. ' + num(n.all) + ' others wait under All.' : 'New products from the shops come in every night at 8 pm.'; show('q-empty', true); }
   } catch (e) { if (session) { show('q-page', false); show('q-empty', true); $('q-wait').textContent = e.message; } }
 }
@@ -806,7 +807,20 @@ function actShop(c) {
     if (c.checked) { row.append(el('span', 'Ignored \u00b7 ' + (members[c.checked_by] || 'someone'), 'act-mark ok')); const undo = el('button', 'Undo', 'linkish'); undo.type = 'button'; undo.onclick = () => actMark(c, null); row.append(undo); }
     else { const ok = el('button', 'Ignore', 'linkish'); ok.type = 'button'; ok.title = 'Only if it is not a real problem'; ok.onclick = () => actMark(c, 'ok'); row.append(el('small', 'Goes away by itself when it is put right in Odoo', 'soft'), ok); }
     body.append(row); }
+  if (c.step) {   // v89: a new product or a new photo from the shops, and where it is in our cleaning (rpc shop_changes_list step)
+    const row = el('div', null, 'act-step');
+    if (c.step === 'clean') { const b = el('button', 'Clean it', 'act-clean'); b.type = 'button'; b.onclick = () => cleanIt(c, b); row.append(el('span', c.what === 'new' ? 'Name and photo to clean' : 'Photo to make sharp', 'act-st'), b); }
+    else row.append(el('span', c.step === 'done' ? '\u2713 Done in Odoo' : '\u2713 Cleaned \u00b7 goes to Odoo with the next Upload', 'act-st ok'));
+    body.append(row); }
   box.append(pic, body); return box;
+}
+// Clean it: bring the product from Odoo now (odoo-sales {bring}: reads it, copies the worker's photo), then open it first in Check products.
+async function cleanIt(c, b) {
+  if (b.disabled) return; b.disabled = true; b.textContent = 'Opening...';
+  try { const r = await api(SALES_FN, { method: 'POST', body: JSON.stringify({ bring: c.product_id, kind: c.what === 'new' ? 'new' : 'photo' }), slow: true });
+    if (r?.result === 'skipped') { toast('This product is archived or a duplicate copy: nothing to clean.'); b.disabled = false; b.textContent = 'Clean it'; return; }
+    quickKind = ''; quickFirst = c.product_id; tab('quick'); }
+  catch (e) { toast(e.message); b.disabled = false; b.textContent = 'Clean it'; }
 }
 async function actMark(c, check, note) {
   try { await rpc('shop_change_mark', { p_id: c.id, p_check: check, p_note: note || null }); Object.assign(c, { checked: check, checked_by: check ? session.user : null, note: note || (check ? null : c.note) }); actDraw(); refreshCounts(); }
