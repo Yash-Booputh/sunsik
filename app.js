@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=81';
-import { initCats } from './cats.js?v=81';
-import { till } from './till.js?v=81';
+import { details, missing, label, barcodeKind } from './details.js?v=82';
+import { initCats } from './cats.js?v=82';
+import { till } from './till.js?v=82';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -499,7 +499,7 @@ function stockRow(p) {
   sum.append(el('small', 'In all'), el('b', whole(p.total))); b.append(i, t, sum); b.onclick = () => openCount(p); li.append(b); return li;
 }
 async function stockList(more) {
-  const g = $('s-find').value.trim() ? 'all' : sGroup, mine = ++asked, from = more ? sRows.length : 0; if (!more) $('s-list').replaceChildren(el('li', 'Loading...', 'soft'));
+  const g = $('s-find').value.trim() ? 'all' : sGroup, mine = ++asked, from = more ? sRows.length : 0; if (!more) $('s-list').replaceChildren(...skel(6));
   try {
     const r = await rpc('stock_list', { p_group: g, p_shop: $('s-shop').value || null, p_q: $('s-find').value, p_from: from }); if (mine !== asked) return;
     groups('s-groups', STOCK, g, r.counts, k => { sGroup = k; $('s-find').value = ''; stockList(); }); $('s-help').textContent = g === 'all' ? 'Searching in every group.' : STOCK.find(x => x[0] === g)[2];
@@ -540,7 +540,7 @@ function syncBadge(c) { yCounts = c; const n = syncTotal(c); $('nsync').hidden =
 const KIND_NAME = { pos: 'Till button', product: 'Product category' };
 function syncView(v) { yView = v; show('y-go', false); $('y-title').textContent = v === 'sent' ? 'Sent to Odoo' : 'Waiting to upload to Odoo'; $('y-view-wait').setAttribute('aria-pressed', v === 'wait'); $('y-view-sent').setAttribute('aria-pressed', v === 'sent'); syncList(); }
 async function syncList(more) {
-  const mine = ++yAsked; if (!more) { yRows = []; $('y-list').replaceChildren(el('li', 'Loading...', 'soft')); }
+  const mine = ++yAsked; if (!more) { yRows = []; $('y-list').replaceChildren(...skel(6)); }
   try {
     if (yView === 'sent') {
       const r = await rpc('odoo_sent_list', { p_type: ySent, p_from: more ? yRows.length : 0 }); if (mine !== yAsked) return;
@@ -684,7 +684,7 @@ function archiveRow(p) {
 }
 let aAsked = 0;
 async function archiveList(more) {
-  const mine = ++aAsked; if (!more) $('a-list').replaceChildren(el('li', 'Loading...', 'soft'));
+  const mine = ++aAsked; if (!more) $('a-list').replaceChildren(...skel(6));
   try {
     const r = await rpc('archive_list', { p_kind: aGroup, p_q: $('a-find').value, p_from: more ? aRows.length : 0 }); if (mine !== aAsked) return;
     groups('a-groups', ARCHIVE, aGroup, r.counts, k => { aGroup = k; archiveList(); }); $('a-help').textContent = ARCHIVE.find(g => g[0] === aGroup)[2];
@@ -729,12 +729,17 @@ for (const b of $('bnav').querySelectorAll('button')) b.onclick = () => {
 };
 new MutationObserver(bnavSync).observe($('nav'), { subtree: true, attributes: true, attributeFilter: ['hidden', 'aria-current'], childList: true, characterData: true });
 
+// Opening screen (#boot): goes away when the first page has something to show (or after 8 s at most).
+function bootDone() { const b = $('boot'); if (!b || b.classList.contains('out')) return; b.classList.add('out'); setTimeout(() => b.remove(), 400); }
+setTimeout(bootDone, 8000);
+// Grey moving bars while a list loads (instead of a "Loading..." line).
+const skel = (n, tag = 'li') => Array.from({ length: n }, (_, i) => { const x = el(tag, null, 'skel'); x.style.setProperty('--w', [92, 70, 84, 60, 78][i % 5] + '%'); return x; });
 async function start() {
   show('login', !session); show('nav', !!session); show('bnav', !!session); closeSheet(); show('search', !!session); for (const t of TABS) show(t, false); quick = []; product = dup = null;
-  if (!session) return $('email').focus();
+  if (!session) { bootDone(); return $('email').focus(); }
   try { members = Object.fromEntries((await api('/rest/v1/members?select=user_id,name')).map(m => [m.user_id, m.name])); } catch { /* names are optional */ }
   const me = members[session?.user] || 'You'; $('me-btn').textContent = me.slice(0, 1).toUpperCase(); $('me-btn').title = me; $('me-name').textContent = 'Logged in as ' + me;
-  if (session) { const back = sessionStorage.getItem('sunsik-tab') || sessionStorage.getItem('sunsik-at'); sessionStorage.removeItem('sunsik-tab'); tab(TABS.includes(back) ? back : 'home'); }
+  if (session) { const back = sessionStorage.getItem('sunsik-tab') || sessionStorage.getItem('sunsik-at'); sessionStorage.removeItem('sunsik-tab'); tab(TABS.includes(back) ? back : 'home'); if ((TABS.includes(back) ? back : 'home') !== 'home') setTimeout(bootDone, 700); }
 }
 let lastActive = Date.now();
 function active() { lastActive = Date.now(); if (quick.length && !quickBusy && session && Date.now() - quickKeep > 120000) { quickKeep = Date.now(); rpc('claim_quick').catch(() => { quickKeep = 0; }); } if (product && !busy && session && Date.now() - lastKeep > 60000) { lastKeep = Date.now(); rpc('keep_lock', { p_id: product.id }).catch(() => { lastKeep = 0; }); } }
@@ -930,7 +935,7 @@ async function home() {
   const me = members[session?.user] || '', hr = new Date().getHours(), today = muDay();
   $('h-hello').textContent = (hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + (me ? ', ' + me : '');
   const csP = rpc('cat_summary').catch(() => null), ypP = rpc('odoo_pending', { p_type: 'none', p_from: 0 }).catch(() => null), hP = rpc('home').catch(() => null);
-  let d; try { d = await rpc('dashboard_live'); } catch (e) { $('h-sub').textContent = e.message; return; }
+  let d; try { d = await rpc('dashboard_live'); } catch (e) { bootDone(); $('h-sub').textContent = e.message; return; }
   canMoney = !!d?.money; show('tab-sales', canMoney); show('d-money', canMoney); show('d-topcard', canMoney); show('d-soldcard', canMoney);
   const draw = async () => {
     if ($('home').hidden) return;
@@ -948,7 +953,7 @@ async function home() {
     const ch = (d.changes?.day === today ? d.changes.list : []).filter(c => !c.ours);
     $('d-changes').replaceChildren(...(ch.length ? ch.map(c => { const li = c.id ? hit(el('li', null, 'go'), () => openItem(c.id)) : el('li'), t = el('span'); t.append(el('strong', c.name), el('small', c.detail + ' \u00b7 ' + c.by + ', ' + c.at.slice(11))); if (c.img) { const im = el('img'); im.src = c.img; im.alt = ''; im.loading = 'lazy'; li.classList.add('pic'); li.append(im); } li.append(t); return li; }) : [el('li', 'Nothing changed by the workers today.', 'soft')]));
   };
-  await draw(); feedCard();
+  await draw(); bootDone(); feedCard();
   const [cs, yp, h] = await Promise.all([csP, ypP, hP]); if (yp) syncBadge(yp.counts);
   if (h) { const k = h.kinds || {}, n = x => k[x] || 0, left = n('check') + n('unused') + n('shelf');
     const todo = [['Waiting to upload to Odoo', yp ? syncTotal(yp.counts) : 0, () => { yView = 'wait'; tab('sync'); }], ['Quick check', h.quick, () => tab('quick')], ['Duplicates to decide', h.dups, () => tab('dups')], ['Not cleaned yet', left - h.quick, () => openBrowse({ kind: 'check', q: '' })], ['Need a photo', n('photo'), () => openBrowse({ kind: 'photo', q: '' })],
@@ -969,7 +974,7 @@ function bars(box, data, label) {   // data = [[key, value, title]]
 async function salesPage() {
   if (!canMoney) { const d = await rpc('dashboard_live').catch(() => null); canMoney = !!d?.money; show('tab-sales', canMoney); }
   if (!canMoney) { $('sl-body').hidden = true; $('sl-msg').textContent = 'Only Yash and Tisha can see the sales.'; return; }
-  $('sl-from').value = sl.from; $('sl-to').value = sl.to; $('sl-msg').textContent = 'Loading...';
+  $('sl-from').value = sl.from; $('sl-to').value = sl.to; $('sl-msg').textContent = 'Reading the sales\u2026';
   $('sl-periods').replaceChildren(...PERIODS.map(([k, t, f]) => { const b = el('button', t); b.type = 'button'; const [a, z] = f(); b.setAttribute('aria-pressed', a === sl.from && z === sl.to); b.onclick = () => openSales({ from: a, to: z }); return b; }));
   if (sl.to >= addDays(muDay(), -1)) await salesRefresh().catch(e => toast(e.message));
   let s; try { s = await rpc('sales_range', { p_from: sl.from, p_to: sl.to }); } catch (e) { $('sl-msg').textContent = e.message; return; }
@@ -1000,7 +1005,7 @@ for (const [k, v] of Object.entries(SHOPS)) $('b-shop').append(new Option(v, k))
 function openBrowse(o = {}) { if ('kind' in o) bKind = o.kind; if ('q' in o) $('b-q').value = o.q; if ($('browse').hidden) tab('browse'); else browse(); }
 async function browse(more) {
   const mine = ++bAsked, from = more ? bRows.length : 0, q = $('b-q').value.trim(), msg = t => { const tr = el('tr'), td = el('td', t, 'soft'); td.colSpan = 6; tr.append(td); return tr; };
-  if (!more) $('b-rows').replaceChildren(msg('Loading...'));
+  if (!more) $('b-rows').replaceChildren(...skel(8).map(x => { const tr = el('tr'); x.remove(); const td = el('td'); td.colSpan = 6; const d = el('div', null, 'skel'); d.style.setProperty('--w', x.style.getPropertyValue('--w')); td.append(d); tr.append(td); return tr; }));
   try {
     const r = await rpc('browse', { p_q: q, p_kind: bKind, p_shop: $('b-shop').value, p_sort: $('b-sort').value, p_from: from, p_limit: 50 }); if (mine !== bAsked) return;
     const all = Object.values(r.counts).reduce((a, b) => a + b, 0), cnt = bKind ? r.counts[bKind] || 0 : all;
