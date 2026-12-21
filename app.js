@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=93';
-import { initCats } from './cats.js?v=93';
-import { till } from './till.js?v=93';
+import { details, missing, label, barcodeKind } from './details.js?v=94';
+import { initCats } from './cats.js?v=94';
+import { till } from './till.js?v=94';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -796,7 +796,7 @@ function actDraw(headOnly) {
   for (const x of rows) { const d = x.at.slice(0, 10); if (d !== day) { day = d; out.push(el('h4', d === muDay() ? 'Today' : d === addDays(muDay(), -1) ? 'Yesterday' : dayName(d), 'act-day')); } out.push(x.src === 'shop' ? actShop(x) : actUs(x)); }
   const toClean = actRows.filter(x => x.src === 'shop' && x.step === 'clean').length;   // v90: one button for all of them, no clicking one by one
   if (toClean) { const bar = el('div', null, 'act-cleanall'), b = el('button', 'Clean them', 'act-clean'); b.type = 'button'; b.onclick = () => { quickKind = 'new'; localStorage.setItem('sunsik-qkind', 'new'); tab('quick'); };
-    bar.append(el('span', num(toClean) + (toClean === 1 ? ' new product or photo' : ' new products and photos') + ' from the shops to clean'), b); out.unshift(bar); }
+    bar.append(el('span', num(toClean) + (toClean === 1 ? ' change' : ' changes') + ' from the shops to clean (new products, photos, names)'), b); out.unshift(bar); }
   $('act-list').replaceChildren(...(out.length ? out : [el('p', act.show === 'check' ? 'Nothing needs attention. The shops\u2019 changes look fine.' : 'Nothing here for this choice.', 'soft act-empty')]));
 }
 function actHead(x, verb) {
@@ -816,7 +816,7 @@ function actShop(c) {
     body.append(row); }
   if (c.step) {   // v89: a new product or a new photo from the shops, and where it is in our cleaning (rpc shop_changes_list step)
     const row = el('div', null, 'act-step');
-    if (c.step === 'clean') { const b = el('button', 'Clean it', 'act-clean'); b.type = 'button'; b.onclick = () => cleanIt(c, b); row.append(el('span', c.what === 'new' ? 'Name and photo to clean' : 'Photo to make sharp', 'act-st'), b); }
+    if (c.step === 'clean') { const b = el('button', 'Clean it', 'act-clean'); b.type = 'button'; b.onclick = () => cleanIt(c, b); row.append(el('span', c.what === 'new' || (c.fields?.name && c.fields?.photo) ? 'Name and photo to clean' : c.fields?.name ? 'New name to standardize' : 'Photo to make sharp', 'act-st'), b); }
     else row.append(el('span', c.step === 'done' ? '\u2713 Done in Odoo' : '\u2713 Cleaned \u00b7 goes to Odoo with the next Upload', 'act-st ok'));
     body.append(row); }
   box.append(pic, body); return box;
@@ -825,7 +825,7 @@ function actShop(c) {
 async function cleanIt(c, b) {
   if (b.disabled) return; if (c.inq) { quickKind = ''; quickFirst = c.product_id; tab('quick'); return; }   // already in Check products (the live read brings them by itself)
   b.disabled = true; b.textContent = 'Opening...';
-  try { const r = await api(SALES_FN, { method: 'POST', body: JSON.stringify({ bring: c.product_id, kind: c.what === 'new' ? 'new' : 'photo' }), slow: true });
+  try { const r = await api(SALES_FN, { method: 'POST', body: JSON.stringify({ bring: c.product_id, kind: c.what === 'new' ? 'new' : c.fields?.name ? 'name' : 'photo' }), slow: true });
     if (r?.result === 'skipped') { toast('This product is archived or a duplicate copy: nothing to clean.'); b.disabled = false; b.textContent = 'Clean it'; return; }
     quickKind = ''; quickFirst = c.product_id; tab('quick'); }
   catch (e) { toast(e.message); b.disabled = false; b.textContent = 'Clean it'; }
