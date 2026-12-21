@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=80';
-import { initCats } from './cats.js?v=80';
-import { till } from './till.js?v=80';
+import { details, missing, label, barcodeKind } from './details.js?v=81';
+import { initCats } from './cats.js?v=81';
+import { till } from './till.js?v=81';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -908,9 +908,24 @@ function soldCard(box, sub, sold, shop) {
       n.append(el('span', l.name, 'nm'), el('small', (l.qty < 0 ? 'Returned ' : '') + num(Math.abs(l.qty)) + ' \u00d7 ' + rs(l.price))); li.append(n, el('b', (l.rs < 0 ? '\u2212' : '') + rs(Math.abs(l.rs)))); ul.append(li); }
     const tot = el('div', null, 'sale-t'); tot.append(el('span', o.rs < 0 ? 'Refund' : 'Total \u00b7 ' + num(items) + (items === 1 ? ' item' : ' items')), el('b', (o.rs < 0 ? '\u2212' : '') + rs(Math.abs(o.rs))));
     row.append(top, ul, tot); return row; });
-  box.replaceChildren(...(out.length ? out : [el('p', 'Nothing sold yet today.', 'soft')]));
+  const FEW = 5; // phone: the newest few here, the whole day full screen (no endless page)
+  if (phone() && out.length > FEW) { const all = el('button', 'See all ' + num(out.length) + ' sales today', 'soldall-btn'); all.type = 'button';
+    all.onclick = () => soldAll(out, sub.textContent, shop, false, box.id); box.replaceChildren(...out.slice(0, FEW), all); }
+  else box.replaceChildren(...(out.length ? out : [el('p', 'Nothing sold yet today.', 'soft')]));
+  if (!$('soldall').hidden && $('soldall').dataset.box === box.id) soldAll(out, sub.textContent, shop, true, box.id);
   for (const o of sales) soldSeen.add(o.o); soldFirst = false;
 }
+function soldAll(rows, sub, shop, keep, boxId) {
+  const v = $('soldall'), list = $('soldall-list'), y = list.scrollTop; v.dataset.box = boxId;
+  $('soldall-title').textContent = 'Sold today' + (shop ? ' \u00b7 ' + SHOP_NAME[shop] : ''); $('soldall-sub').textContent = sub;
+  list.replaceChildren(...rows.map(r => r.cloneNode(true)));
+  list.querySelectorAll('li.go').forEach((li, n) => { const src = rows.flatMap(r => [...r.querySelectorAll('li.go')])[n]; li.onclick = () => { closeSoldAll(); src?.click(); }; });
+  if (!keep) { v.hidden = false; document.body.classList.add('sheet-open'); list.scrollTop = 0; history.pushState({ soldall: 1 }, ''); } else list.scrollTop = y;
+}
+function closeSoldAll() { if ($('soldall').hidden) return; $('soldall').hidden = true; document.body.classList.remove('sheet-open'); }
+$('soldall-x').onclick = () => { closeSoldAll(); if (history.state?.soldall) history.back(); };
+addEventListener('popstate', () => closeSoldAll());
+addEventListener('keydown', e => { if (e.key === 'Escape') closeSoldAll(); });
 async function home() {
   const me = members[session?.user] || '', hr = new Date().getHours(), today = muDay();
   $('h-hello').textContent = (hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + (me ? ', ' + me : '');

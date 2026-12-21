@@ -377,3 +377,9 @@ main img,dialog#item img{cursor:zoom-in}#found-list img,#copies img{cursor:point
 }
 .search input{flex:1;min-width:0}
 @media(max-width:720px){.q-opt+.q-all{border-top:0}}
+
+/* v81 phone: newest 5 receipts on the page, the whole day full screen */
+.soldall{display:none}.soldall-btn{display:block;width:100%;min-height:46px;margin-top:4px;font-weight:600}
+@media(max-width:720px){.soldall:not([hidden]){display:flex;flex-direction:column;position:fixed;inset:0;z-index:60;background:var(--bg)}
+  .soldall-h{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;border-bottom:1px solid var(--line);background:#fff}.soldall-h h2{margin:0;font-size:18px}.soldall-h p{margin:2px 0 0}
+  #soldall-list{flex:1;display:grid;gap:10px;align-content:start;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:12px 14px calc(20px + env(safe-area-inset-bottom))}}
