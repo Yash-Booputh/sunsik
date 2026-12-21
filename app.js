@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=87';
-import { initCats } from './cats.js?v=87';
-import { till } from './till.js?v=87';
+import { details, missing, label, barcodeKind } from './details.js?v=88';
+import { initCats } from './cats.js?v=88';
+import { till } from './till.js?v=88';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -802,9 +802,9 @@ function actShop(c) {
   const head = actHead(c, SHOP_VERB(c)); if (actSeen && c.at > actSeen) head.insertBefore(el('em', 'New', 'act-new'), head.lastChild);
   body.append(head, name, el('p', c.detail, 'act-d'));
   if (c.warn?.length) { const w = el('div', null, 'act-warn'); for (const t of c.warn) w.append(el('span', t)); body.append(w); }
-  if (c.warn?.length) { const row = el('div', null, 'act-check');   // a problem in the data: once sorted, someone presses Fixed (no approving of the worker's work)
-    if (c.checked) { row.append(el('span', '\u2713 Fixed \u00b7 ' + (members[c.checked_by] || 'someone'), 'act-mark ok')); const undo = el('button', 'Undo', 'linkish'); undo.type = 'button'; undo.onclick = () => actMark(c, null); row.append(undo); }
-    else { const ok = el('button', 'Fixed', 'act-ok'); ok.type = 'button'; ok.onclick = () => actMark(c, 'ok'); row.append(ok, el('small', 'Press when it is sorted', 'soft')); }
+  if (c.warn?.length) { const row = el('div', null, 'act-check');   // a problem in the data (v88): it goes away by itself once Odoo is right; Ignore only for a false alarm
+    if (c.checked) { row.append(el('span', 'Ignored \u00b7 ' + (members[c.checked_by] || 'someone'), 'act-mark ok')); const undo = el('button', 'Undo', 'linkish'); undo.type = 'button'; undo.onclick = () => actMark(c, null); row.append(undo); }
+    else { const ok = el('button', 'Ignore', 'linkish'); ok.type = 'button'; ok.title = 'Only if it is not a real problem'; ok.onclick = () => actMark(c, 'ok'); row.append(el('small', 'Goes away by itself when it is put right in Odoo', 'soft'), ok); }
     body.append(row); }
   box.append(pic, body); return box;
 }
