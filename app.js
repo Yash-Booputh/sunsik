@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=101';
-import { initCats } from './cats.js?v=101';
-import { till } from './till.js?v=101';
+import { details, missing, label, barcodeKind } from './details.js?v=102';
+import { initCats } from './cats.js?v=102';
+import { till } from './till.js?v=102';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -51,7 +51,7 @@ function setPhoto(url) {
 }
 $('photo').onload = () => { $('photo').dataset.ok = '1'; show('photo', true); $('photo-msg').textContent = ''; buttons(); };
 $('photo').onerror = () => { if ($('photo').dataset.url) $('photo-msg').textContent = 'This photo will not open'; buttons(); };
-function buttons() { $('add').textContent = $('photo').dataset.url ? 'Change photo' : 'Add photo'; $('add').disabled = busy; $('recrop').hidden = !$('photo').dataset.ok; $('recrop').disabled = busy; facts(); for (const b of $('options').children) b.setAttribute('aria-pressed', b.dataset.name === $('name').value.trim()); $('approve').disabled = busy || !$('name').value.trim() || !$('photo').dataset.ok; $('needs').disabled = $('skip').disabled = busy; }
+function buttons() { show('cancel-open', !!(backTo && product && backTo.id === product.id)); $('add').textContent = $('photo').dataset.url ? 'Change photo' : 'Add photo'; $('add').disabled = busy; $('recrop').hidden = !$('photo').dataset.ok; $('recrop').disabled = busy; facts(); for (const b of $('options').children) b.setAttribute('aria-pressed', b.dataset.name === $('name').value.trim()); $('approve').disabled = busy || !$('name').value.trim() || !$('photo').dataset.ok; $('needs').disabled = $('skip').disabled = busy; }
 
 // Shows every detail of the original name. One that is missing from the final name becomes a button that adds it back.
 function facts() {
@@ -241,7 +241,7 @@ async function next() {
     product = p; lastKeep = Date.now();
     $('price').textContent = p.price == null ? 'Not set' : 'Rs ' + Number(p.price).toFixed(2); const own = barcodeKind(p.barcode) === 'inhouse'; $('code').textContent = p.barcode ? p.barcode + (own ? ' (in-house code)' : '') : 'None';
     $('google').hidden = !p.barcode || own; $('google').href = 'https://www.google.com/search?q=' + encodeURIComponent(p.barcode || ''); $('gimg').href = 'https://www.google.com/search?udm=2&q=' + encodeURIComponent([own ? '' : p.barcode, sugg[0]?.name || p.old_name].filter(Boolean).join(' '));
-    $('r-sales').replaceChildren(...(p.info ? pairs([['Sold in 12 months', p.info.q12 || 0], ['Stock in Odoo', p.info.stock || 0], ['Sold in all', p.info.all || 0], ['Added to Odoo', p.info.made ? when(p.info.made) : 'Not known'], ['Last sold', p.info.last ? when(p.info.last) + ' at ' + p.info.last.slice(11) + ' (' + ago(p.info.last) + ')' : 'Never'], ...(p.info.last ? [['Sold at', p.info.shop + ', for ' + money(p.info.paid)]] : [])]) : [])); lookAlikes(p);
+    $('r-sales').replaceChildren(...(p.info ? rFacts(p.info) : [])); lookAlikes(p);
     const from = (p.skipped_by || []).filter(id => id !== session.user); show('passed', from.length > 0); $('passed').textContent = from.length ? (members[from.at(-1)] || 'Someone') + ' skipped this one and passed it to you.' : '';
     $('note').value = ''; document.querySelector('details').open = false;
     const choice = (title, name, use) => {
@@ -278,15 +278,20 @@ async function decide(action, said) {
       if (now?.status === 'review' || now?.decided_by !== session.user) throw e;
     }
     toast(said, action === 'skip' ? null : id);
-    busy = false; if (backCheck) { backCheck = false; tab('quick'); return; } await next();
+    busy = false; if (backTo && backTo.id === id) { const b = backTo; backTo = null; goBack(b); return; } if (backCheck) { backCheck = false; tab('quick'); return; } await next();
   } catch (e) {
     busy = false; buttons();
     if (/released to someone else/.test(e.message)) { await next(); $('err').textContent = 'You were away for a while, so the last product went back in the queue. Nothing was saved for it.'; } else problem(e);
   }
 }
-async function openAgain(id) {
+// v102 (Yash: "I should be able to cancel and go back"): a product opened for a change remembers where it came from; Cancel puts it back
+// as it was (rpc cancel_open) and returns there; after a decision it also returns there.
+let backTo = null;
+function goBack(b) { tab(TABS.includes(b.tab) && b.tab !== 'review' ? b.tab : 'home'); if (b.card) openItem(b.id); }
+async function openAgain(id, fromCard) {
   if (busy) return;
-  try { await rpc('open_product', { p_id: id }); product = null; tab('review'); } catch (e) { toast(e.message); if (!$('skipped').hidden) skipped(); }
+  const from = sessionStorage.getItem('sunsik-at');
+  try { await rpc('open_product', { p_id: id }); backTo = { id, tab: from, card: !!fromCard }; product = null; tab('review'); } catch (e) { toast(e.message); if (!$('skipped').hidden) skipped(); }
 }
 function toast(text, undoId) {
   clearTimeout(toast.t); $('toast-text').textContent = text; $('undo').hidden = !undoId; show('toast', true); toast.t = setTimeout(() => show('toast', false), 5000);
@@ -319,6 +324,16 @@ async function skipped() {
 // Duplicates: two products in Odoo share one barcode. A person decides, because sometimes only the barcode is wrong.
 let dup = null, dupBusy = false, fromReview = false;
 const money = v => v == null ? 'Not set' : 'Rs ' + Number(v).toFixed(2), when = s => new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }), ago = s => { const d = Math.round((Date.now() - new Date(s)) / 864e5); return d < 1 ? 'today' : d < 60 ? d + (d === 1 ? ' day' : ' days') + ' ago' : Math.round(d / 30.4) + ' months ago'; }, month = s => s ? new Date(s + '-15').toLocaleString('en-GB', { month: 'short', year: 'numeric' }) : 'Never';
+// v102 (Yash: present the sales facts better): three number tiles, then one line for the last sale and one for when it came to Odoo.
+function rFacts(f) {
+  const tile = (n, label, cls) => { const d = el('div', null, 'r-tile' + (cls ? ' ' + cls : '')); d.append(el('b', n), el('small', label)); return d; };
+  const st = +f.stock || 0, tiles = el('div', null, 'r-tiles');
+  tiles.append(tile(whole(+f.q12 || 0), 'sold in 12 months'), tile(whole(+f.all || 0), 'sold since Oct 2024'), tile(whole(st), st < 0 ? 'stock in Odoo (below zero)' : 'stock in Odoo', st < 0 ? 'neg' : ''));
+  const shop = String(f.shop || '').replace(/^Shrimati\s+/i, '').replace(/\s+Triolet$/i, ''), t = String(f.last || '').slice(11, 16);
+  const last = el('p', null, 'r-line'); last.append(el('span', 'Last sold '), el('b', f.last ? ago(f.last) : 'never'));
+  if (f.last) last.append(' \u00b7 ' + when(f.last) + (t ? ', ' + t : '') + (shop ? ' \u00b7 ' + shop : '') + (f.paid != null ? ' \u00b7 ' : ''), ...(f.paid != null ? [el('b', money(f.paid))] : []));
+  return [tiles, last, el('p', 'In Odoo since ' + (f.made ? when(f.made) + ' (' + ago(f.made) + ')' : 'a date we do not know'), 'r-line soft')];
+}
 const pairs = rows => rows.flatMap(([k, v]) => { const x = document.createElement('dt'), y = document.createElement('dd'); x.textContent = k; y.textContent = v; return [x, y]; });
 const saleFacts = f => [['Sold in all', f.all ? f.all + ' (' + (f.m1 || 0) + ' in the last month)' : 'Never'], ['Last sold', f.last ? when(f.last) + ' at ' + f.last.slice(11) + ' (' + ago(f.last) + ')' : 'Never'], ...(f.last ? [['Sold at', f.shop], ['Price paid', money(f.paid)]] : []), ['Added to Odoo', f.made ? when(f.made) : 'Not known']];
 // Review: other products that may be the same one, because a missing or different barcode hides them from the Duplicates screen.
@@ -748,6 +763,7 @@ $('a-more').onclick = () => archiveList(true); $('a-find').oninput = () => { cle
 const NAV = { now: null, first: true }; // Chrome Back/Forward (see navPush at the end)
 const TABS = ['home', 'sales', 'browse', 'cats', 'review', 'quick', 'dups', 'skipped', 'stock', 'archive', 'sync', 'act'], WORK = ['review', 'quick', 'dups', 'skipped'];
 function tab(which, fromBack) {
+  if (which !== 'review' && backTo) { const b = backTo; backTo = null; rpc('cancel_open', { p_id: b.id }).catch(() => {}); }   // left without a decision: as it was
   if (!TABS.includes(which)) which = 'home'; sessionStorage.setItem('sunsik-at', which); if (which !== 'dups') fromReview = false; closeMenus();
   if (which !== 'quick' && quick.length) { quick = []; show('q-page', false); rpc('leave_quick').catch(() => {}); }
   for (const t of TABS) { show(t, t === which); t === which ? $('tab-' + t).setAttribute('aria-current', 'page') : $('tab-' + t).removeAttribute('aria-current'); }
@@ -1212,7 +1228,7 @@ async function openItem(id, seen) {
   const can = p.status && ['review', 'approved', 'needs_photo'].includes(p.status) && !pr.dup_of && p.kind !== 'copy';
   cats.card(p.id, $('i-cats'));
   $('i-do').hidden = !can; $('i-do').textContent = p.status === 'review' ? 'Check it now' : p.status === 'needs_photo' ? 'Add a photo' : 'Change name or photo';
-  $('i-do').onclick = () => { $('item').close(); openAgain(p.id); };
+  $('i-do').onclick = () => { $('item').close(); openAgain(p.id, true); };
   $('i-wait').textContent = ''; $('i-pb').hidden = p.kind === 'archived' || p.kind === 'copy'; $('i-pb').onclick = () => openPB(p, null);
   rpc('odoo_edit_get', { p_id: p.id }).then(e => { if (mine !== itemAsked || !e) return; const t = pbText({ ...e, odoo_price: p.price, odoo_barcode: p.barcode }); $('i-wait').textContent = t ? 'Waiting for Odoo: ' + t : ''; $('i-pb').onclick = () => openPB(p, e); }).catch(() => {});
   $('i-count').hidden = p.kind === 'archived'; $('i-count').onclick = () => openCount({ id: p.id, name: p.name, old: p.old, barcode: p.barcode, price: p.price, stock: p.stock || {}, counted: p.counted, last: f.last });
@@ -1262,6 +1278,7 @@ $('pb-form').onsubmit = async e => {
 };
 $('pb-undo').onclick = async () => { try { await pbSave(pbItem.price, pbItem.barcode || '', false, null, 'The waiting change was taken back.'); } catch (x) { $('pb-err').textContent = x.message; } };
 $('pb-close').onclick = () => $('pb').close();
+$('cancel-open').onclick = async () => { if (!backTo || busy) return; const b = backTo; busy = true; try { await rpc('cancel_open', { p_id: b.id }); } catch (e) { toast(e.message); } busy = false; backTo = null; product = null; goBack(b); };
 $('i-x').onclick = () => $('item').close(); $('item').onclick = e => { if (e.target === $('item')) $('item').close(); };
 
 // Search as you type, in the bar at the top (v77): every Odoo product is kept in this browser (rpc search_index, names and numbers only, refreshed every

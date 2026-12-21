@@ -462,3 +462,10 @@ main img,dialog#item img{cursor:zoom-in}#found-list img,#copies img{cursor:point
 .y-run-b{border-top:1px solid var(--line);padding:4px 16px 12px}.y-run-b .list{margin:0}
 .y-pager{display:flex;align-items:center;justify-content:center;gap:14px;margin:16px 0 4px}.y-pager span{color:var(--soft);font-weight:600}.y-pager button{min-height:40px;padding:0 16px}
 @media(max-width:720px){.y-run-h{flex-wrap:wrap;gap:6px 12px}.y-run-t{flex-basis:calc(100% - 40px)}.y-run-arrow{order:-1;display:none}}
+
+/* v102 Cancel on a product opened for a change */
+.cancel-open{display:block;margin:10px 0 0;font-weight:600}.cancel-open[hidden]{display:none}
+/* v102 sales facts on the Review page */
+.r-facts{margin:14px 0 0}.r-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.r-tile{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:2px}.r-tile b{font-size:20px;font-variant-numeric:tabular-nums}.r-tile small{color:var(--soft);font-size:12px}
+.r-tile.neg b{color:#b4442c}.r-line{margin:10px 2px 0;font-size:14px}.r-line.soft{margin-top:4px;color:var(--soft)}
