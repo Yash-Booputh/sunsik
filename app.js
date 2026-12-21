@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=100';
-import { initCats } from './cats.js?v=100';
-import { till } from './till.js?v=100';
+import { details, missing, label, barcodeKind } from './details.js?v=101';
+import { initCats } from './cats.js?v=101';
+import { till } from './till.js?v=101';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -1109,8 +1109,11 @@ async function home() {
     if (canMoney) { const pick = () => seg($('d-sold-shop'), [['', 'All'], ...[1, 2, 3, 4].map(i => [String(i), SHOP_NAME[i]])], soldShop ? String(soldShop) : '', k => { soldShop = k ? +k : null; pick(); soldCard($('d-sold'), $('d-sold-sub'), d.sold, soldShop); }); pick();
       soldCard($('d-sold'), $('d-sold-sub'), d.sold, soldShop); }
     const ch = (d.changes?.day === today ? d.changes.list : []).filter(c => !c.ours);
-    $('d-changes-sub').textContent = ch.length ? num(ch.length) + (ch.length === 1 ? ' change' : ' changes') + ' today' + (ch.length > 4 ? ', the newest 4 here' : '') + '. All of them in Activity.' : 'New products, names, prices, barcodes, archives and photos done in Odoo at the shops.';
-    $('d-changes').replaceChildren(...(ch.length ? ch.slice(0, 4).map(c => { const li = c.id ? hit(el('li', null, 'go'), () => openItem(c.id, c)) : el('li'), t = el('span'); t.append(el('strong', c.name), el('small', c.detail + ' \u00b7 ' + c.by + ', ' + c.at.slice(11))); if (c.img) { const im = el('img'); im.src = c.img; im.alt = ''; im.loading = 'lazy'; li.classList.add('pic'); li.append(im); } li.append(t); return li; }) : [el('li', 'Nothing changed by the workers today.', 'soft')]));
+    $('d-changes-sub').textContent = ch.length ? num(ch.length) + (ch.length === 1 ? ' change' : ' changes') + ' today, newest first.' : 'New products, names, prices, barcodes, archives and photos done in Odoo at the shops.';
+    // v101 (Yash): every change of today, not only the newest 4 (desktop: in its scroll box; phone: 8, then "Show all")
+    const chShow = phone() && !draw.allCh ? ch.slice(0, 8) : ch;
+    $('d-changes').replaceChildren(...(ch.length ? chShow.map(c => { const li = c.id ? hit(el('li', null, 'go'), () => openItem(c.id, c)) : el('li'), t = el('span'); t.append(el('strong', c.name), el('small', c.detail + ' \u00b7 ' + c.by + ', ' + c.at.slice(11))); if (c.img) { const im = el('img'); im.src = c.img; im.alt = ''; im.loading = 'lazy'; li.classList.add('pic'); li.append(im); } li.append(t); return li; }) : [el('li', 'Nothing changed by the workers today.', 'soft')]));
+    if (chShow.length < ch.length) { const li = el('li', null, 'd-more'), b = el('button', 'Show all ' + num(ch.length) + ' changes today'); b.type = 'button'; b.onclick = () => { draw.allCh = true; draw(); }; li.append(b); $('d-changes').append(li); }
   };
   await draw(); bootDone(); feedCard();
   const [cs, yp, h] = await Promise.all([csP, ypP, hP]); if (yp) syncBadge(yp.counts);
