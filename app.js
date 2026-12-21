@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=96';
-import { initCats } from './cats.js?v=96';
-import { till } from './till.js?v=96';
+import { details, missing, label, barcodeKind } from './details.js?v=97';
+import { initCats } from './cats.js?v=97';
+import { till } from './till.js?v=97';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -33,7 +33,15 @@ async function api(path, opt) {
   if (session.expires_at - Date.now() < 60000) await renew();
   try { return await send(path, opt); } catch (e) { if (e.status !== 401) throw e; await renew(); return send(path, opt); }
 }
-const rpc = (name, args = {}) => api('/rest/v1/rpc/' + name, { method: 'POST', body: JSON.stringify(args) });
+// v97 (Yash: a name changed did not show on Upload until a refresh): every change that can reach Odoo marks the Upload list stale;
+// it is drawn again by itself (or only its badge, on other pages) a moment after the save.
+const SYNC_WRITES = /^(decide|decide_dup|decide_quick|undo_quick|quick_photo|set_price_barcode|save_count|cat_save|cat_assign_set|cat_remove|cat_undo|cat_order|dup_leave_out|dup_put_back|reopen_dup)$/;
+const rpc = (name, args = {}) => api('/rest/v1/rpc/' + name, { method: 'POST', body: JSON.stringify(args) }).then(r => { if (SYNC_WRITES.test(name)) syncStale(); return r; });
+function syncStale() {
+  clearTimeout(syncStale.t);
+  syncStale.t = setTimeout(() => { if (sessionStorage.getItem('sunsik-at') === 'sync' && yView === 'wait') syncList(); else rpc('odoo_pending', { p_type: 'archive', p_from: 0 }).then(r => r && syncBadge(r.counts)).catch(() => {}); }, 1200);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && session && sessionStorage.getItem('sunsik-at') === 'sync' && yView === 'wait') syncList(); });
 
 function setPhoto(url) {
   const img = $('photo'); img.hidden = true; img.dataset.ok = ''; img.removeAttribute('src');
