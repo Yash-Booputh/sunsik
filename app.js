@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=91';
-import { initCats } from './cats.js?v=91';
-import { till } from './till.js?v=91';
+import { details, missing, label, barcodeKind } from './details.js?v=92';
+import { initCats } from './cats.js?v=92';
+import { till } from './till.js?v=92';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -578,11 +578,11 @@ async function syncList(more) {
 function syncRow(p) {
   const go = yGroup === 'cats' ? () => { cats.go(p.kind, p.what === 'gone' ? null : p.id); tab('cats'); } : () => openItem(p.id);
   const li = hit(el('li', null, 'plain y-row'), go), t = el('span'), by = p.at ? who(p.by) + ', ' + ago(p.at) : '';
-  if (yGroup === 'photos') { const pair = el('span', null, 'y-pair'); pair.append(pic(p.odoo_image), el('b', '\u2192'), pic(p.image)); li.append(pair); }
+  if (yGroup === 'photos') { const pair = el('span', null, 'y-pair'); pair.append(pic(p.odoo_image || (p.worker ? URL_ + '/storage/v1/object/public/product-photos/' + p.id + '/odoo-worker.jpg' : null)), el('b', '\u2192'), pic(p.image)); li.append(pair); }
   else if (yGroup !== 'cats') li.append(pic(p.image));
   t.append(el('strong', p.name || ''));
   if (yGroup === 'names') t.append(el('small', 'In Odoo: ' + (p.odoo || 'unknown')));
-  if (yGroup === 'photos') t.append(el('small', (p.odoo_image ? 'Replaces the photo we put in Odoo' : 'Odoo has no photo for it yet') + (p.general ? ' \u00b7 general image' : '')));
+  if (yGroup === 'photos') t.append(el('small', (p.worker ? 'The shop\u2019s own photo, made square and sharp for the till' : p.odoo_image ? 'Replaces the photo we put in Odoo' : 'Odoo has no photo for it yet') + (p.general ? ' \u00b7 general image' : '')));
   if (yGroup === 'cats') t.append(el('small', KIND_NAME[p.kind] + ' \u00b7 ' + p.detail));
   if (yGroup === 'moves') t.append(el('small', KIND_NAME[p.kind] + ': ' + p.was + ' \u2192 ' + p.now));
   if (yGroup === 'merges') t.append(el('small', 'Copy of: ' + p.keep_name + ' · ' + (p.barcode && p.barcode !== p.keep_barcode ? 'its barcode ' + p.barcode + ' moves to it' : p.barcode ? 'same barcode' : 'no barcode') + (Math.abs(p.price - p.keep_price) >= 0.5 ? ' · price to keep Rs ' + p.price + ' (Odoo Rs ' + p.keep_price + '): the price change goes first' : '')));
