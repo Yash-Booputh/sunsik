@@ -348,7 +348,7 @@ main img,dialog#item img{cursor:zoom-in}#found-list img,#copies img{cursor:point
 .sale-l li.go{cursor:pointer}.sale-l li.go:hover .nm{text-decoration:underline}
 .sale-t{display:flex;justify-content:space-between;align-items:baseline;padding:6px 0 2px;border-top:1px solid var(--line);font-size:13px;color:var(--soft)}.sale-t b{font-size:16px;color:var(--ink);font-variant-numeric:tabular-nums}
 .sale.refund .sale-t b,.sale.refund .sale-l b{color:#b54141}
-@media(max-width:720px){.d-sold .d-feed{max-height:70dvh;overflow:auto}#d-sold-shop{flex-wrap:nowrap;overflow-x:auto;margin:6px -14px 2px;padding:0 14px;scrollbar-width:none}#d-sold-shop button{flex:none}
+@media(max-width:720px){.d-sold .d-feed,#d-changes{max-height:none;overflow:visible}#d-sold-shop{flex-wrap:nowrap;overflow-x:auto;margin:6px -14px 2px;padding:0 14px;scrollbar-width:none}#d-sold-shop button{flex:none}
   .b-filters input,.b-filters select{width:100%;min-width:0;box-sizing:border-box}
   .c-top{flex-direction:column;align-items:stretch}.c-kinds{width:100%}.c-kinds button{flex:1;min-width:0;padding:6px 10px}.c-views{align-self:flex-start}
   .sheet-row span{gap:2px}}
