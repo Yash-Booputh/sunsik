@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=106';
-import { initCats } from './cats.js?v=106';
-import { till } from './till.js?v=106';
+import { details, missing, label, barcodeKind } from './details.js?v=107';
+import { initCats } from './cats.js?v=107';
+import { till } from './till.js?v=107';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -301,8 +301,8 @@ function toast(text, undoId) {
 }
 const num = n => Number(n).toLocaleString('en-GB');
 async function progress() {
-  const p = await rpc('progress'), work = (p.quick || 0) + (p.review - (p.quick || 0)) + (p.duplicates || 0) + (p.skipped || 0);
-  $('left').textContent = num(p.review - (p.quick || 0)); $('nquick').textContent = num(p.quick || 0); $('nskipped').textContent = num(p.skipped); $('ndups').textContent = num(p.duplicates || 0);
+  const p = await rpc('progress'), work = (p.quick || 0) + (p.review - (p.quick || 0)) + (p.duplicates || 0);   /* v107: Skipped is out of To do */
+  $('left').textContent = num(p.review - (p.quick || 0)); $('nquick').textContent = num(p.quick || 0); if ($('nskipped')) $('nskipped').textContent = num(p.skipped); $('ndups').textContent = num(p.duplicates || 0);
   $('nwork').textContent = num(work); show('nwork', work > 0);
 }
 async function checkCount() { const n = await rpc('shop_changes_open'); $('ncheck').textContent = num(n); $('nact').textContent = num(n); show('nact', n > 0); }
@@ -768,13 +768,14 @@ function tab(which, fromBack) {
   if (which !== 'review' && backTo) { const b = backTo; backTo = null; rpc('cancel_open', { p_id: b.id }).catch(() => {}); }   // left without a decision: as it was
   if (!TABS.includes(which)) which = 'home'; sessionStorage.setItem('sunsik-at', which); if (which !== 'dups') fromReview = false; closeMenus();
   if (which !== 'quick' && quick.length) { quick = []; show('q-page', false); rpc('leave_quick').catch(() => {}); }
-  for (const t of TABS) { show(t, t === which); t === which ? $('tab-' + t).setAttribute('aria-current', 'page') : $('tab-' + t).removeAttribute('aria-current'); }
+  for (const t of TABS) { show(t, t === which); const b = $('tab-' + t); if (b) t === which ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
   const opn = which === 'review' && backTo;   // v106 (Yash): a product opened for a change belongs to the page it came from, not To do
   if (opn) { $('tab-review').removeAttribute('aria-current'); const o = $('tab-' + (backTo.tab === 'stock' || backTo.tab === 'archive' ? 'browse' : backTo.tab)); if (o && backTo.tab !== 'review') o.setAttribute('aria-current', 'page'); }
   WORK.includes(which) && !opn ? $('work-btn').setAttribute('aria-current', 'page') : $('work-btn').removeAttribute('aria-current');
   if (which === 'stock' || which === 'archive') $('tab-browse').setAttribute('aria-current', 'page');   // Stock and Archive live under Products (v85)
   scrollTo(0, 0); refreshCounts(); if (!tab.money) { tab.money = true; rpc('dashboard_live').then(d => { canMoney = !!d?.money; show('tab-sales', canMoney); }).catch(() => { tab.money = false; }); }
   if (!fromBack) navPush(which === 'cats' ? { tab: 'cats', ...cats.where() } : { tab: which });
+  if (which === 'act' && !fromBack) { act.show = tab.actShow || 'all'; act.when = 'today'; tab.actShow = null; }   // v107 (Yash): Activity opens on All, today
   if (which === 'act') activity(); else if (which === 'home') home(); else if (which === 'sales') salesPage(); else if (which === 'browse') browse(); else if (which === 'quick') nextQuick(); else if (which === 'dups') nextDup(); else if (which === 'skipped') skipped(); else if (which === 'stock') stockList(); else if (which === 'archive') archiveList(); else if (which === 'cats') cats.show(); else if (which === 'sync') syncList(); else if (!product) next();
 }
 // Phone navbar at the bottom (v76): mirrors the top nav (which pages exist, the current one, the counts); To do and More open a sheet.
@@ -804,7 +805,7 @@ for (const b of $('bnav').querySelectorAll('button')) b.onclick = () => {
   tab(g);
 };
 function todoSheet() {
-  return sheet('To do', [['Shop changes', 'Problems in what the shops changed', cnt('ncheck'), () => { act.show = 'check'; tab('act'); }], ['Check products', 'Names and photos, 24 on a page', cnt('nquick'), () => tab('quick')], ['Duplicates', 'Two products, one barcode', cnt('ndups'), () => tab('dups')], ['Skipped', 'Skipped by both of you', cnt('nskipped'), () => tab('skipped')]]);
+  return sheet('To do', [['Shop changes', 'Problems in what the shops changed', cnt('ncheck'), () => { tab.actShow = 'check'; tab('act'); }], ['Check products', 'Names and photos, 24 on a page', cnt('nquick'), () => tab('quick')], ['Duplicates', 'Two products, one barcode', cnt('ndups'), () => tab('dups')]/* , ['Skipped', 'Skipped by both of you', cnt('nskipped'), () => tab('skipped')] (v107: out of To do, kept for later) */]);
 }
 new MutationObserver(bnavSync).observe($('nav'), { subtree: true, attributes: true, attributeFilter: ['hidden', 'aria-current'], childList: true, characterData: true });
 
@@ -903,9 +904,9 @@ function actUs(g) {
   else { const ul = el('ul', null, 'act-names'); for (const r of g.rows.slice(0, 4)) ul.append(r.id ? hit(el('li', r.name, 'go'), () => openItem(r.id)) : el('li', r.name)); if (g.rows.length > 4) ul.append(el('li', 'and ' + num(g.rows.length - 4) + ' more', 'soft')); body.append(ul); }
   box.append(el('span', (g.by || '?').slice(0, 1).toUpperCase(), 'act-av us'), body); return box;
 }
-$('d-changes-all').onclick = () => { act.show = 'check'; tab('act'); };
+$('d-changes-all').onclick = () => tab('act');
 $('act-refresh').onclick = () => activity({});
-$('go-check').onclick = () => { closeMenus(); act.show = 'check'; tab('act'); };
+$('go-check').onclick = () => { closeMenus(); tab.actShow = 'check'; tab('act'); };
 for (const b of document.querySelectorAll('.p-views button')) b.onclick = () => tab(b.dataset.pv);
 // Opening screen (#boot): goes away when the first page has something to show (or after 8 s at most).
 function bootDone() { const b = $('boot'); if (!b || b.classList.contains('out')) return; b.classList.add('out'); setTimeout(() => b.remove(), 400); }
@@ -930,7 +931,7 @@ $('login').onsubmit = async e => {
 $('logout').onclick = async () => { try { await api('/auth/v1/logout?scope=local', { method: 'POST' }); } catch { /* log out here anyway */ } save(null); start(); };
 $('approve').onclick = () => decide('approve', 'Approved'); $('needs').onclick = () => decide('needs_photo', 'Sent for a shop photo'); if ($('skip')) $('skip').onclick = () => decide('skip', (product?.skipped_by || []).some(id => id !== session.user) ? 'You both skipped it. It is now in Skipped.' : 'Skipped. It goes to ' + other() + '.');
 $('name').oninput = buttons; $('image').onchange = () => setPhoto($('image').value.trim()); $('again').onclick = next; $('to-dups').onclick = () => tab('dups'); $('takeback').onclick = async () => { try { await rpc('take_back_skipped'); await next(); } catch (e) { problem(e); } };
-for (const t of TABS) $('tab-' + t).onclick = () => tab(t); $('brand').onclick = () => { if (session) tab('home'); };
+for (const t of TABS) if ($('tab-' + t)) $('tab-' + t).onclick = () => tab(t); $('brand').onclick = () => { if (session) tab('home'); };
 $('add').onclick = () => $('file').click(); $('file').onchange = () => { openCrop($('file').files[0]); $('file').value = ''; };
 // Check products: a pasted photo goes to the card that was clicked (or whose name is being typed).
 async function quickPhoto(q, file, gen) {
@@ -1138,7 +1139,7 @@ async function home() {
   await draw(); bootDone(); feedCard();
   const [cs, yp, h] = await Promise.all([csP, ypP, hP]); if (yp) syncBadge(yp.counts);
   if (h) { const k = h.kinds || {}, n = x => k[x] || 0, left = n('check') + n('unused') + n('shelf');
-    const todo = [['Shop changes that need attention', +($('ncheck').textContent || '').replace(/\D/g, '') || 0, () => { act.show = 'check'; tab('act'); }], ['Waiting to upload to Odoo', yp ? syncTotal(yp.counts) : 0, () => { yView = 'wait'; tab('sync'); }], ['Products to check', h.quick, () => tab('quick')], ['Duplicates to decide', h.dups, () => tab('dups')], ['Not cleaned yet', left - h.quick, () => openBrowse({ kind: 'check', q: '' })], ['Need a photo', n('photo'), () => openBrowse({ kind: 'photo', q: '' })],
+    const todo = [['Shop changes that need attention', +($('ncheck').textContent || '').replace(/\D/g, '') || 0, () => { tab.actShow = 'check'; tab('act'); }], ['Waiting to upload to Odoo', yp ? syncTotal(yp.counts) : 0, () => { yView = 'wait'; tab('sync'); }], ['Products to check', h.quick, () => tab('quick')], ['Duplicates to decide', h.dups, () => tab('dups')], ['Not cleaned yet', left - h.quick, () => openBrowse({ kind: 'check', q: '' })], ['Need a photo', n('photo'), () => openBrowse({ kind: 'photo', q: '' })],
       ['Not sorted in a category', (cs?.pos?.none || 0) + (cs?.product?.none || 0), () => { cats.go('pos', 'none'); tab('cats'); }], ['Rs 1, waiting for your OK', n('rs1'), () => { aGroup = 'rs1'; tab('archive'); }]].filter(t => t[1] > 0);
     $('h-todo').replaceChildren(...(todo.length ? todo.map(([t, c, go]) => { const li = hit(el('li'), go); li.append(el('span', t), el('b', num(c))); return li; }) : [el('li', 'Nothing left to do. Well done.', 'soft')])); }
   if (canMoney) { try { const r = await salesRefresh(); if (r && !r.cached) { d = await rpc('dashboard_live'); await draw(); } } catch (e) { $('h-sub').textContent += ' \u00b7 ' + e.message; } }
