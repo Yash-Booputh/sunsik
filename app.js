@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=73';
-import { initCats } from './cats.js?v=73';
-import { till } from './till.js?v=73';
+import { details, missing, label, barcodeKind } from './details.js?v=74';
+import { initCats } from './cats.js?v=74';
+import { till } from './till.js?v=74';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -838,6 +838,32 @@ async function feedCard(more) {
   if (!feedEnd) { const b = el('button', 'Show older', 'd-more'); b.type = 'button'; b.onclick = () => { b.disabled = true; feedCard(true); }; out.push(b); }
   const keep = more ? box.scrollTop : 0; box.replaceChildren(...out); box.scrollTop = keep;
 }
+// Night update tile: the last run of odoo-nightly (every day 20:00 Mauritius) and what it found; Run now for Yash and Tisha.
+const muStamp = at => { const x = new Date(Date.parse(at) + 4 * 36e5).toISOString(), d = x.slice(0, 10); return (d === muDay() ? 'today' : d === addDays(muDay(), -1) ? 'yesterday' : dt(d)) + ' at ' + x.slice(11, 16); };
+const one = (n, t) => num(n) + ' ' + (n === 1 ? t.replace(/^(new )?(products|names|prices|barcodes|categories)/, (m, a, w) => (a || '') + (w === 'categories' ? 'category' : w.slice(0, -1))) : t);
+function nightCard(n) {
+  const box = $('d-night'), head = el('div', null, 'd-nh'), D = n?.data || {};
+  const parts = [['new', 'new products', x => x.name + (x.by ? ' \u00b7 by ' + x.by : '') + (x.price != null ? ' \u00b7 ' + rs(x.price) : '')],
+    ['names', 'names changed by workers', x => x.from + ' \u2192 ' + x.to + (x.by ? ' \u00b7 ' + x.by : '')],
+    ['prices', 'prices changed by workers', x => x.name + ': ' + rs(x.from) + ' \u2192 ' + rs(x.to) + (x.by ? ' \u00b7 ' + x.by : '')],
+    ['barcodes', 'barcodes changed by workers', x => x.name + ': ' + (x.from || 'none') + ' \u2192 ' + (x.to || 'none') + (x.by ? ' \u00b7 ' + x.by : '')],
+    ['archived', 'archived or back by workers', x => x.name + (x.archived ? ' archived' : ' active again') + (x.by ? ' \u00b7 ' + x.by : '')],
+    ['clash', 'renamed in Odoo while our name waits (see Upload)', x => x.odoo + ' (ours: ' + x.ours + ')' + (x.by ? ' \u00b7 ' + x.by : '')],
+    ['new_cats', 'categories made by workers', x => x.name + (x.kind === 'pos' ? ' (till button)' : ' (product category)') + (x.by ? ' \u00b7 ' + x.by : '')],
+    ['gone_cats', 'categories gone from Odoo', x => x.name]].filter(([k]) => (D[k] || []).length);
+  head.append(el('h3', 'Night update'), el('span', !n ? 'Not run yet' : n.ok ? 'Done ' + muStamp(n.at) : 'Failed ' + muStamp(n.at), !n ? 'd-closed' : n.ok ? 'd-open' : 'd-bad'));
+  const sum = el('p', null, 'd-nsum');
+  sum.textContent = !n ? 'Every day at 20:00 it reads Odoo and updates the whole site: products, prices, stock, sales facts, categories, new products and duplicates.'
+    : !n.ok ? (D.error || 'Something went wrong.') + ' Nothing was changed by this run.'
+    : num(D.products || 0) + ' products checked' + (parts.length ? ' \u00b7 ' + parts.map(([k, t]) => one(D[k].length, t)).join(' \u00b7 ') : ' \u00b7 no changes by the workers') + (D.dup_groups ? ' \u00b7 ' + one(D.dup_groups, 'new duplicate groups').replace('groups', D.dup_groups === 1 ? 'group' : 'groups') : '') + '. Next: 20:00.';
+  if (canMoney) { const b = el('button', 'Run now', 'd-run'); b.type = 'button'; b.title = 'Read Odoo now and update the site (about 20 seconds)';
+    b.onclick = async () => { b.disabled = true; b.textContent = 'Running\u2026'; try { const r = await api('/functions/v1/odoo-nightly', { method: 'POST', body: '{}', slow: true }); if (r.busy) toast('It already ran in the last 15 minutes.'); else await new Promise(z => setTimeout(z, 25000)); } catch (e) { toast(e.message); } home(); };
+    head.append(b); }
+  const list = el('div', null, 'd-nlist'); list.hidden = true;
+  for (const [k, t, f] of parts) { list.append(el('h4', one(D[k].length, t))); const ul = el('ul', null, 'd-list'); D[k].slice(0, 50).forEach(x => { const li = x.id ? hit(el('li', null, 'go'), () => openItem(x.id)) : el('li'); li.append(el('span', f(x))); ul.append(li); }); list.append(ul); }
+  if (parts.length) { const more = el('button', 'Show the list', 'd-more'); more.type = 'button'; more.onclick = () => { list.hidden = !list.hidden; more.textContent = list.hidden ? 'Show the list' : 'Hide the list'; }; box.replaceChildren(head, sum, more, list); }
+  else box.replaceChildren(head, sum);
+}
 async function home() {
   const me = members[session?.user] || '', hr = new Date().getHours(), today = muDay();
   $('h-hello').textContent = (hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + (me ? ', ' + me : '');
@@ -854,6 +880,7 @@ async function home() {
       if (s) { moneyTiles($('d-money'), s, tills, 'last ' + new Date(s.prev_from + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' }), shop => openSales({ from: today, to: today, shop }));
         topCard(); }
     }
+    nightCard(d.nightly);
     const ch = (d.changes?.day === today ? d.changes.list : []).filter(c => !c.ours);
     $('d-changes').replaceChildren(...(ch.length ? ch.slice(0, 12).map(c => { const li = c.id ? hit(el('li', null, 'go'), () => openItem(c.id)) : el('li'), t = el('span'); t.append(el('strong', c.name), el('small', c.detail + ' \u00b7 ' + c.by + ', ' + c.at.slice(11))); li.append(t); return li; }) : [el('li', 'Nothing changed by the workers today.', 'soft')]), ...(ch.length > 12 ? [el('li', 'And ' + (ch.length - 12) + ' more.', 'soft')] : []));
   };
