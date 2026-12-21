@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=108';
-import { initCats } from './cats.js?v=108';
-import { till } from './till.js?v=108';
+import { details, missing, label, barcodeKind } from './details.js?v=109';
+import { initCats } from './cats.js?v=109';
+import { till } from './till.js?v=109';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -53,7 +53,7 @@ $('photo').onload = () => { $('photo').dataset.ok = '1'; show('photo', true); $(
 $('photo').onerror = () => { if ($('photo').dataset.url) $('photo-msg').textContent = 'This photo will not open'; buttons(); };
 const BACK_NAME = { home: 'Dashboard', sales: 'Sales', browse: 'Products', cats: 'Categories', quick: 'Check products', dups: 'Duplicates', skipped: 'Skipped', stock: 'Stock', archive: 'Archive', sync: 'Upload', act: 'Activity' };
 const opened = () => !!(backTo && product && backTo.id === product.id);
-function buttons() { const cb = opened(); show('cancel-open', cb); if (cb) $('cancel-where').textContent = 'Cancel, back to ' + (BACK_NAME[backTo.tab] || 'Dashboard'); $('add').textContent = $('photo').dataset.url ? 'Change photo' : 'Add photo'; $('add').disabled = busy; $('recrop').hidden = !$('photo').dataset.ok; $('recrop').disabled = busy; facts(); for (const b of $('options').children) b.setAttribute('aria-pressed', b.dataset.name === $('name').value.trim()); $('approve').disabled = busy || !$('name').value.trim() || !$('photo').dataset.ok; $('needs').disabled = busy; if ($('skip')) $('skip').disabled = busy; }
+function buttons() { const cb = opened(); show('cancel-open', cb); if (cb) $('cancel-where').textContent = 'Cancel, back to ' + (BACK_NAME[backTo.tab] || 'Dashboard'); $('add').textContent = $('photo').dataset.url ? 'Change photo' : 'Add photo'; $('add').disabled = busy; $('recrop').hidden = !$('photo').dataset.ok; $('recrop').disabled = busy; facts(); for (const b of $('options').children) b.setAttribute('aria-pressed', b.dataset.name === $('name').value.trim()); $('approve').disabled = busy || !$('name').value.trim() || !$('photo').dataset.ok; $('needs').disabled = busy; show('needs', !$('photo').dataset.url);   /* v109 (Yash): Needs a photo only when there is no photo */ if ($('skip')) $('skip').disabled = busy; }
 
 // Shows every detail of the original name. One that is missing from the final name becomes a button that adds it back.
 function facts() {
@@ -239,7 +239,7 @@ async function next() {
   try {
     const [p] = await rpc('claim_next'); refreshCounts();
     if (!p) return nothingLeft();
-    const [sugg, oi] = await Promise.all([api('/rest/v1/suggestions?select=*&order=id&product_id=eq.' + p.id), api('/rest/v1/odoo_items?select=active,archived_on&id=eq.' + p.id).catch(() => [])]);
+    const [sugg, oi] = await Promise.all([api('/rest/v1/suggestions?select=*&order=id&product_id=eq.' + p.id), rpc('product_active', { p_id: p.id }).then(x => x ? [x] : []).catch(() => [])]);   /* v109: odoo_items is not readable from the page */
     product = p; lastKeep = Date.now();
     // v108 (Yash): an archived product shows it here too, with the same badge as the product card
     const arch = oi?.[0] && oi[0].active === false; show('r-arch', arch);
