@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=105';
-import { initCats } from './cats.js?v=105';
-import { till } from './till.js?v=105';
+import { details, missing, label, barcodeKind } from './details.js?v=106';
+import { initCats } from './cats.js?v=106';
+import { till } from './till.js?v=106';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -460,7 +460,7 @@ function quickCard(q) {
     catch (e) { $('q-err').textContent = e.message + ' You can also take a screenshot of it (Windows + Shift + S), click the name and press Ctrl+V.'; }
     ed.disabled = false; ed.textContent = 'Edit'; if (blob && card.isConnected) openCrop(blob, null, q, gen);
   };
-  const op = document.createElement('button'); op.type = 'button'; op.className = 'q-g q-ed'; op.textContent = 'Open'; op.title = 'Everything about this product: other names, photos, sales. Then back here';
+  const op = document.createElement('button'); op.type = 'button'; op.className = 'q-open'; op.textContent = 'Open'; op.title = 'Everything about this product: other names, photos, sales. Then back here';
   op.onclick = async () => { if (quickBusy) return; try { await rpc('leave_quick'); } catch { /* the lock runs out by itself */ } quick = []; show('q-page', false); backCheck = true; openAgain(q.id); };
   q.card = card; q.mark = mark; q.pic = pic; q.im = im; im.alt = '';
   if (q.worker && q.image) shopPreview(q, im);
@@ -470,7 +470,7 @@ function quickCard(q) {
   name.onfocus = () => { if (quickTarget !== q) { const was = quickTarget; quickTarget = q; was?.show?.(); q.show(); } };
   const aim = () => { if (quickTarget !== q) { const was = quickTarget; quickTarget = q; was?.show?.(); q.show(); } }; gl.addEventListener('click', aim); ai.addEventListener('click', aim); fb.addEventListener('click', aim);   // the card you searched for stays marked, so Ctrl+V on return goes to it
   q.show();
-  wrong.onclick = () => mark(!q.bad); foot.append(price, gl, ai, fb, ed, op, wrong); card.append(pic, old, note, name, foot); mark(false); return card;
+  wrong.onclick = () => mark(!q.bad); const links = el('div', null, 'q-links'), btns = el('div', null, 'q-btns'); links.append(price, gl, ai, fb, ed); btns.append(op, wrong); foot.append(links, btns);   /* v106: Open and Later as two clear buttons */ card.append(pic, old, note, name, foot); mark(false); return card;
 }
 // A shop photo is shown as the till will get it: our till() recipe (square, white edges trimmed, sharpened).
 async function shopPreview(q, im) {
@@ -769,7 +769,9 @@ function tab(which, fromBack) {
   if (!TABS.includes(which)) which = 'home'; sessionStorage.setItem('sunsik-at', which); if (which !== 'dups') fromReview = false; closeMenus();
   if (which !== 'quick' && quick.length) { quick = []; show('q-page', false); rpc('leave_quick').catch(() => {}); }
   for (const t of TABS) { show(t, t === which); t === which ? $('tab-' + t).setAttribute('aria-current', 'page') : $('tab-' + t).removeAttribute('aria-current'); }
-  WORK.includes(which) ? $('work-btn').setAttribute('aria-current', 'page') : $('work-btn').removeAttribute('aria-current');
+  const opn = which === 'review' && backTo;   // v106 (Yash): a product opened for a change belongs to the page it came from, not To do
+  if (opn) { $('tab-review').removeAttribute('aria-current'); const o = $('tab-' + (backTo.tab === 'stock' || backTo.tab === 'archive' ? 'browse' : backTo.tab)); if (o && backTo.tab !== 'review') o.setAttribute('aria-current', 'page'); }
+  WORK.includes(which) && !opn ? $('work-btn').setAttribute('aria-current', 'page') : $('work-btn').removeAttribute('aria-current');
   if (which === 'stock' || which === 'archive') $('tab-browse').setAttribute('aria-current', 'page');   // Stock and Archive live under Products (v85)
   scrollTo(0, 0); refreshCounts(); if (!tab.money) { tab.money = true; rpc('dashboard_live').then(d => { canMoney = !!d?.money; show('tab-sales', canMoney); }).catch(() => { tab.money = false; }); }
   if (!fromBack) navPush(which === 'cats' ? { tab: 'cats', ...cats.where() } : { tab: which });

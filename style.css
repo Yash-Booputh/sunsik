@@ -472,3 +472,7 @@ main img,dialog#item img{cursor:zoom-in}#found-list img,#copies img{cursor:point
 /* v105 small Cancel at the top left of a product opened for a change */
 .cancel-open{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px 0 10px;margin:0 0 12px;border:1px solid var(--line);border-radius:999px;background:#fff;color:var(--ink);font-size:14px;font-weight:600}
 .cancel-open:hover{border-color:var(--accent);color:var(--accent)}.cancel-open[hidden]{display:none}
+/* v106 Check products card: links on one line, Open and Later as two equal buttons */
+.q-card .q-foot{display:grid;gap:6px;justify-content:stretch}.q-links{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}.q-links span{margin-right:auto}
+.q-btns{display:grid;grid-template-columns:1fr 1fr;gap:6px}.q-btns button{min-height:34px;padding:0 8px;font-size:13px;font-weight:600;border:1px solid var(--line);border-radius:8px;background:#fff;white-space:nowrap}
+.q-open{color:var(--ink)}.q-open:hover{border-color:var(--accent);color:var(--accent)}
