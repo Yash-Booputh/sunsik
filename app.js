@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=107';
-import { initCats } from './cats.js?v=107';
-import { till } from './till.js?v=107';
+import { details, missing, label, barcodeKind } from './details.js?v=108';
+import { initCats } from './cats.js?v=108';
+import { till } from './till.js?v=108';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -239,8 +239,11 @@ async function next() {
   try {
     const [p] = await rpc('claim_next'); refreshCounts();
     if (!p) return nothingLeft();
-    const sugg = await api('/rest/v1/suggestions?select=*&order=id&product_id=eq.' + p.id);
+    const [sugg, oi] = await Promise.all([api('/rest/v1/suggestions?select=*&order=id&product_id=eq.' + p.id), api('/rest/v1/odoo_items?select=active,archived_on&id=eq.' + p.id).catch(() => [])]);
     product = p; lastKeep = Date.now();
+    // v108 (Yash): an archived product shows it here too, with the same badge as the product card
+    const arch = oi?.[0] && oi[0].active === false; show('r-arch', arch);
+    if (arch) $('r-arch').replaceChildren(kindTag('archived'), ' The shops no longer see it' + (oi[0].archived_on ? ' (archived ' + when(oi[0].archived_on) + ')' : '') + '. A name or photo saved here is not sent to Odoo while it is archived.');
     $('price').textContent = p.price == null ? 'Not set' : 'Rs ' + Number(p.price).toFixed(2); const own = barcodeKind(p.barcode) === 'inhouse'; $('code').textContent = p.barcode ? p.barcode + (own ? ' (in-house code)' : '') : 'None';
     $('google').hidden = !p.barcode || own; $('google').href = 'https://www.google.com/search?q=' + encodeURIComponent(p.barcode || ''); $('gimg').href = 'https://www.google.com/search?udm=2&q=' + encodeURIComponent([own ? '' : p.barcode, sugg[0]?.name || p.old_name].filter(Boolean).join(' '));
     $('r-sales').replaceChildren(...(p.info ? rFacts(p.info) : [])); lookAlikes(p);

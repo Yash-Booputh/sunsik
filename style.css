@@ -476,3 +476,5 @@ main img,dialog#item img{cursor:zoom-in}#found-list img,#copies img{cursor:point
 .q-card .q-foot{display:grid;gap:6px;justify-content:stretch}.q-links{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}.q-links span{margin-right:auto}
 .q-btns{display:grid;grid-template-columns:1fr 1fr;gap:6px}.q-btns button{min-height:34px;padding:0 8px;font-size:13px;font-weight:600;border:1px solid var(--line);border-radius:8px;background:#fff;white-space:nowrap}
 .q-open{color:var(--ink)}.q-open:hover{border-color:var(--accent);color:var(--accent)}
+/* v108 archived badge on the Review page */
+.r-arch{margin:-4px 0 10px;font-size:13px;color:var(--soft)}.r-arch[hidden]{display:none}
