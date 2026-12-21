@@ -11,7 +11,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23f26b6e'/%3E%3Cpath d='M9 17l5 5 9-12' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=79">
+<link rel="stylesheet" href="style.css?v=80">
 </head>
 <body>
 <header>
@@ -111,7 +111,7 @@
     </div>
     <article id="d-night" class="h-card d-night"></article>
     <div class="d-cols">
-      <article class="h-card" id="d-topcard" hidden><div class="d-cardhead"><h3>Best sellers</h3><div id="d-top-by" class="d-seg"></div></div><div id="d-top-when" class="d-seg"></div><ol id="d-top" class="d-list d-rank"></ol><p id="d-top-gen" class="soft small"></p></article>
+      <article class="h-card" id="d-topcard" hidden><div class="d-cardhead"><h3 id="d-top-h">Best sellers today</h3><div id="d-top-by" class="d-seg"></div></div><div id="d-top-when" class="d-seg"></div><ol id="d-top" class="d-list d-rank"></ol><p id="d-top-gen" class="soft small"></p></article>
       <article class="h-card"><div class="d-cardhead"><h3>What we did</h3><div id="d-feed-who" class="d-seg"></div></div><div id="d-feed" class="d-feed"></div></article>
       <article class="h-card"><h3>To do</h3><ul id="h-todo" class="h-todo"></ul></article>
     </div>
@@ -127,7 +127,7 @@
         <article class="h-card" id="sl-hours-card"><h3>By hour</h3><div id="sl-hours" class="d-bars"></div></article>
         <article class="h-card" id="sl-days-card"><h3>Per day</h3><div id="sl-days" class="d-bars"></div></article>
         <article class="h-card"><h3>Cashiers</h3><ul id="sl-cashiers" class="d-list"></ul></article>
-        <article class="h-card"><h3>Best sellers</h3><ol id="sl-top" class="d-list d-rank"></ol><p id="sl-top-gen" class="soft small"></p></article>
+        <article class="h-card"><h3 id="sl-top-h">Best sellers</h3><ol id="sl-top" class="d-list d-rank"></ol><p id="sl-top-gen" class="soft small"></p></article>
       </div>
     </div>
   </section>
@@ -249,6 +249,6 @@
   <div class="bar"><button class="primary">Save</button><button type="button" id="pb-undo">Take back</button><button type="button" id="pb-close">Close</button></div></form>
 </dialog>
 <div id="toast" role="status" hidden><span id="toast-text"></span><button id="undo">Undo</button></div>
-<script src="app.js?v=79" type="module"></script>
+<script src="app.js?v=80" type="module"></script>
 </body>
 </html>

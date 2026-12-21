@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=79';
-import { initCats } from './cats.js?v=79';
-import { till } from './till.js?v=79';
+import { details, missing, label, barcodeKind } from './details.js?v=80';
+import { initCats } from './cats.js?v=80';
+import { till } from './till.js?v=80';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -822,17 +822,19 @@ function moneyTiles(box, s, tills, label, open) {
 const itemRow = (it, line) => { const li = hit(el('li', null, 'go'), () => openItem(it.id)), t = el('span'); t.append(el('strong', it.name), el('small', line)); li.append(t); return li; };
 // Best sellers tile: period and order buttons (kept in this browser), exact sums from public.sales_items (rpc top_sellers).
 const TOPW = [['today', 'Today'], ['week', '7 days'], ['month', 'This month'], ['year', 'This year'], ['all', 'All time']];
-let topPick = JSON.parse(localStorage.getItem('sunsik-top') || '{"when":"month","by":"rs"}');
+let topPick = JSON.parse(localStorage.getItem('sunsik-top2') || '{"when":"today","by":"rs"}');
+const TOPH = { today: 'Best sellers today', week: 'Best sellers, last 7 days', month: 'Best sellers this month', year: 'Best sellers this year', all: 'Best sellers of all time' };
 const topRange = w => { const t = muDay(); return w === 'today' ? [t, t] : w === 'week' ? [addDays(t, -6), t] : w === 'month' ? [t.slice(0, 8) + '01', t] : w === 'year' ? [t.slice(0, 5) + '01-01', t] : ['2000-01-01', t]; };
 const seg = (box, opts, cur, go) => box.replaceChildren(...opts.map(([k, t]) => { const b = el('button', t); b.type = 'button'; b.setAttribute('aria-pressed', k === cur); b.onclick = () => go(k); return b; }));
 const genLine = g => g && +g.rs ? rs(g.rs) + ' was rung up on the general "1. Sales" button (no product), not counted here.' : '';
 function topList(box, items, by) { box.replaceChildren(...(items.length ? items.map(x => itemRow(x, by === 'qty' ? num(x.qty) + ' sold \u00b7 ' + rs(x.rs) : rs(x.rs) + ' \u00b7 ' + num(x.qty) + ' sold')) : [el('li', 'Nothing sold.', 'soft')])); }
 async function topCard() {
-  const go = o => { Object.assign(topPick, o); localStorage.setItem('sunsik-top', JSON.stringify(topPick)); topCard(); };
+  const go = o => { Object.assign(topPick, o); localStorage.setItem('sunsik-top2', JSON.stringify(topPick)); topCard(); };
+  $('d-top-h').textContent = TOPH[topPick.when] || 'Best sellers';
   seg($('d-top-when'), TOPW, topPick.when, k => go({ when: k })); seg($('d-top-by'), [['rs', 'Rs'], ['qty', 'Number sold']], topPick.by, k => go({ by: k }));
   const [a, z] = topRange(topPick.when), want = JSON.stringify(topPick);
   try { const t = await rpc('top_sellers', { p_from: a, p_to: z, p_by: topPick.by, p_limit: 10 }); if (want !== JSON.stringify(topPick)) return;
-    topList($('d-top'), t.items, topPick.by); $('d-top-gen').textContent = genLine(t.general) + (topPick.when === 'all' && t.first ? (genLine(t.general) ? ' ' : '') + 'Since ' + dt(t.first) + '.' : ''); }
+    topList($('d-top'), t.items, topPick.by); $('d-top-gen').textContent = [topPick.when === 'today' ? 'All 4 shops, today only. Updates every few minutes while the tills sell.' : '', genLine(t.general), topPick.when === 'all' && t.first ? 'Since ' + dt(t.first) + '.' : ''].filter(Boolean).join(' '); }
   catch (e) { $('d-top').replaceChildren(el('li', e.message, 'soft')); }
 }
 // "What we did" tile: every change Yash and Tisha made on the site (history + categories), newest first; runs of the same action are grouped.
@@ -971,7 +973,7 @@ async function salesPage() {
   const C = {}; for (const [n, k, v, shop] of cash) { const c = C[n] ||= [0, 0, new Set()]; c[0] += k; c[1] += +v; c[2].add(shop); }
   $('sl-cashiers').replaceChildren(...Object.entries(C).sort((a, b) => b[1][1] - a[1][1]).map(([n, [k, v, shops]]) => { const li = el('li', null, 'row'), t = el('span'); t.append(el('strong', n), el('small', [...shops].join(', '))); li.append(t, el('b', num(k) + ' \u00b7 ' + rs(v))); return li; }));
   const tp = await rpc('top_sellers', { p_from: sl.from, p_to: sl.to, p_shop: sl.shop, p_limit: 20 }).catch(() => ({ items: [] }));
-  topList($('sl-top'), tp.items, 'rs'); $('sl-top-gen').textContent = genLine(tp.general);
+  $('sl-top-h').textContent = 'Best sellers' + (one && sl.from === muDay() ? ' today' : ', ' + $('sl-title').textContent) + (sl.shop ? ' \u00b7 ' + SHOP_NAME[sl.shop] : ''); topList($('sl-top'), tp.items, 'rs'); $('sl-top-gen').textContent = genLine(tp.general);
   const today = sl.from <= muDay() && sl.to >= muDay(); show('sl-soldcard', today); if (today) soldCard($('sl-sold'), $('sl-sold-sub'), live?.sold, sl.shop);
 }
 // Sales page open on today: ask for new sales every minute (Odoo itself is read at most every 3 minutes).
