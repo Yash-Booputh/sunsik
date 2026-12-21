@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=74';
-import { initCats } from './cats.js?v=74';
-import { till } from './till.js?v=74';
+import { details, missing, label, barcodeKind } from './details.js?v=75';
+import { initCats } from './cats.js?v=75';
+import { till } from './till.js?v=75';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -864,12 +864,29 @@ function nightCard(n) {
   if (parts.length) { const more = el('button', 'Show the list', 'd-more'); more.type = 'button'; more.onclick = () => { list.hidden = !list.hidden; more.textContent = list.hidden ? 'Show the list' : 'Hide the list'; }; box.replaceChildren(head, sum, more, list); }
   else box.replaceChildren(head, sum);
 }
+// "Sold today, live": every sale of today, newest first (odoo_live 'sold', filled by odoo-sales at most every 3 minutes, page asks every minute).
+// One block per sale: time, shop, cashier, total; one line per product: quantity x price = amount. New sales since the last look are marked.
+const soldSeen = new Set(); let soldShop = null, soldFirst = true;
+function soldCard(box, sub, sold, shop, limit = 20) {
+  const day = sold?.data?.day, list = day === muDay() ? sold.data.list || [] : [], O = new Map();
+  for (const x of list) { if (shop && x.shop !== shop) continue; const o = O.get(x.o) || O.set(x.o, { o: x.o, at: x.at, shop: x.shop, by: x.by, rs: 0, lines: [] }).get(x.o); o.rs += +x.rs; o.lines.push(x); }
+  const sales = [...O.values()];
+  sub.textContent = (sold?.at ? 'Read from Odoo ' + ago(sold.at) + ' · ' : '') + num(sales.length) + (sales.length === 1 ? ' sale' : ' sales') + (shop ? ' at ' + SHOP_NAME[shop] : ' in all shops') + ' today · updates every few minutes';
+  const out = sales.slice(0, limit).map(o => {
+    const row = el('div', null, 'd-fi' + (!soldFirst && !soldSeen.has(o.o) ? ' new' : '') + (o.rs < 0 ? ' refund' : '')), top = el('div', null, 'd-fh');
+    top.append(el('b', o.rs < 0 ? 'Refund ' + rs(-o.rs) : rs(o.rs)), el('span', SHOP_NAME[o.shop] + ' · ' + o.by), el('small', o.at));
+    const ul = el('ul'); for (const l of o.lines) { const li = l.id ? hit(el('li', null, 'go'), () => openItem(l.id)) : el('li'); li.append(el('span', l.name), el('small', ' · ' + (l.qty < 0 ? 'returned ' : '') + num(Math.abs(l.qty)) + ' × ' + rs(l.price) + (Math.abs(l.qty) !== 1 ? ' = ' + rs(Math.abs(l.rs)) : ''))); ul.append(li); }
+    row.append(top, ul); return row; });
+  if (sales.length > limit) { const b = el('button', 'Show more', 'd-more'); b.type = 'button'; b.onclick = () => soldCard(box, sub, sold, shop, limit + 30); out.push(b); }
+  box.replaceChildren(...(out.length ? out : [el('p', 'Nothing sold yet today.', 'soft')]));
+  for (const o of sales) soldSeen.add(o.o); soldFirst = false;
+}
 async function home() {
   const me = members[session?.user] || '', hr = new Date().getHours(), today = muDay();
   $('h-hello').textContent = (hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening') + (me ? ', ' + me : '');
   const csP = rpc('cat_summary').catch(() => null), ypP = rpc('odoo_pending', { p_type: 'none', p_from: 0 }).catch(() => null), hP = rpc('home').catch(() => null);
   let d; try { d = await rpc('dashboard_live'); } catch (e) { $('h-sub').textContent = e.message; return; }
-  canMoney = !!d?.money; show('tab-sales', canMoney); show('d-money', canMoney); show('d-topcard', canMoney);
+  canMoney = !!d?.money; show('tab-sales', canMoney); show('d-money', canMoney); show('d-topcard', canMoney); show('d-soldcard', canMoney);
   const draw = async () => {
     if ($('home').hidden) return;
     $('h-sub').textContent = dayName(today) + ' \u00b7 ' + (d.tills_at ? 'Odoo read ' + ago(d.tills_at) : 'Not read from Odoo yet');
@@ -881,6 +898,8 @@ async function home() {
         topCard(); }
     }
     nightCard(d.nightly);
+    if (canMoney) { const pick = () => seg($('d-sold-shop'), [['', 'All'], ...[1, 2, 3, 4].map(i => [String(i), SHOP_NAME[i]])], soldShop ? String(soldShop) : '', k => { soldShop = k ? +k : null; pick(); soldCard($('d-sold'), $('d-sold-sub'), d.sold, soldShop); }); pick();
+      soldCard($('d-sold'), $('d-sold-sub'), d.sold, soldShop); }
     const ch = (d.changes?.day === today ? d.changes.list : []).filter(c => !c.ours);
     $('d-changes').replaceChildren(...(ch.length ? ch.slice(0, 12).map(c => { const li = c.id ? hit(el('li', null, 'go'), () => openItem(c.id)) : el('li'), t = el('span'); t.append(el('strong', c.name), el('small', c.detail + ' \u00b7 ' + c.by + ', ' + c.at.slice(11))); li.append(t); return li; }) : [el('li', 'Nothing changed by the workers today.', 'soft')]), ...(ch.length > 12 ? [el('li', 'And ' + (ch.length - 12) + ' more.', 'soft')] : []));
   };
@@ -925,7 +944,11 @@ async function salesPage() {
   $('sl-cashiers').replaceChildren(...Object.entries(C).sort((a, b) => b[1][1] - a[1][1]).map(([n, [k, v, shops]]) => { const li = el('li', null, 'row'), t = el('span'); t.append(el('strong', n), el('small', [...shops].join(', '))); li.append(t, el('b', num(k) + ' \u00b7 ' + rs(v))); return li; }));
   const tp = await rpc('top_sellers', { p_from: sl.from, p_to: sl.to, p_shop: sl.shop, p_limit: 20 }).catch(() => ({ items: [] }));
   topList($('sl-top'), tp.items, 'rs'); $('sl-top-gen').textContent = genLine(tp.general);
+  const today = sl.from <= muDay() && sl.to >= muDay(); show('sl-soldcard', today); if (today) soldCard($('sl-sold'), $('sl-sold-sub'), live?.sold, sl.shop);
 }
+// Sales page open on today: ask for new sales every minute (Odoo itself is read at most every 3 minutes).
+setInterval(async () => { if (!session || document.hidden || $('sales').hidden || !canMoney || !(sl.from <= muDay() && sl.to >= muDay())) return;
+  try { const r = await salesRefresh(); if (r && !r.cached) salesPage(); else { const live = await rpc('dashboard_live'); soldCard($('sl-sold'), $('sl-sold-sub'), live?.sold, sl.shop); } } catch { /* next minute */ } }, 60000);
 $('sl-go').onclick = () => { const a = $('sl-from').value, z = $('sl-to').value || a; if (!a) return; openSales({ from: a <= z ? a : z, to: a <= z ? z : a }); };
 let bKind = '', bRows = [], bAsked = 0;
 for (const [k, v] of Object.entries(SHOPS)) $('b-shop').append(new Option(v, k));

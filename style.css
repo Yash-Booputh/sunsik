@@ -291,3 +291,8 @@ main img,dialog#item img{cursor:zoom-in}#found-list img,#copies img{cursor:point
 /* v74: night update */
 .d-night{margin:0 0 12px;padding:12px 16px}.d-nh{display:flex;align-items:center;gap:10px}.d-nh h3{margin:0;font-size:15px}.d-nh span{font-size:12px;padding:2px 10px;border-radius:999px}.d-nh .d-run{margin-left:auto;min-height:32px;padding:3px 12px;font-size:13px}
 .d-bad{background:#fbe0e0;color:#b54141;font-weight:600}.d-nsum{margin:6px 0 0;font-size:14px}.d-night .d-more{width:auto;margin:8px 0 0;min-height:30px;font-size:13px}.d-nlist h4{margin:10px 0 2px;font-size:13px}
+
+/* v75: sold today, live */
+.d-live{margin-bottom:12px}.d-sold .d-feed{max-height:380px}.d-sold .d-fh b{min-width:76px}.d-sold .d-fi.new{background:#fff3ee;border-radius:8px;box-shadow:inset 3px 0 0 var(--coral,#e07a5f)}.d-sold .d-fi.refund .d-fh b{color:#b54141}
+.d-sold ul li small{color:var(--soft)}#d-sold-shop button{font-size:12px;padding:2px 8px}
+.d-soldseg{margin:6px 0 2px;flex-wrap:wrap}
