@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=109';
-import { initCats } from './cats.js?v=109';
-import { till } from './till.js?v=109';
+import { details, missing, label, barcodeKind } from './details.js?v=110';
+import { initCats } from './cats.js?v=110';
+import { till } from './till.js?v=110';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -932,7 +932,7 @@ $('login').onsubmit = async e => {
   catch (x) { $('login-error').textContent = x.status === 400 ? 'Wrong email or password.' : x.message; } finally { b.disabled = false; }
 };
 $('logout').onclick = async () => { try { await api('/auth/v1/logout?scope=local', { method: 'POST' }); } catch { /* log out here anyway */ } save(null); start(); };
-$('approve').onclick = () => decide('approve', 'Approved'); $('needs').onclick = () => decide('needs_photo', 'Sent for a shop photo'); if ($('skip')) $('skip').onclick = () => decide('skip', (product?.skipped_by || []).some(id => id !== session.user) ? 'You both skipped it. It is now in Skipped.' : 'Skipped. It goes to ' + other() + '.');
+$('approve').onclick = () => decide('approve', 'Approved'); $('needs').onclick = () => decide('needs_photo', 'Name saved. It waits in To do, Check products, Need a photo.'); if ($('skip')) $('skip').onclick = () => decide('skip', (product?.skipped_by || []).some(id => id !== session.user) ? 'You both skipped it. It is now in Skipped.' : 'Skipped. It goes to ' + other() + '.');
 $('name').oninput = buttons; $('image').onchange = () => setPhoto($('image').value.trim()); $('again').onclick = next; $('to-dups').onclick = () => tab('dups'); $('takeback').onclick = async () => { try { await rpc('take_back_skipped'); await next(); } catch (e) { problem(e); } };
 for (const t of TABS) if ($('tab-' + t)) $('tab-' + t).onclick = () => tab(t); $('brand').onclick = () => { if (session) tab('home'); };
 $('add').onclick = () => $('file').click(); $('file').onchange = () => { openCrop($('file').files[0]); $('file').value = ''; };
@@ -971,7 +971,7 @@ const KINDS = {
   archived: ['Archived in Odoo', 'The shops no longer see these']
 }, ORDER = Object.keys(KINDS);
 const SHORT = { SIGTR: 'Indira', SQTRI: 'Anand', '9Mile': '9th', '8Mile': '8th', SSSWH: 'Store' };
-const ACTION = { approve: 'Approved', needs_photo: 'Sent for a photo', photo: 'Photo added', skip: 'Skipped', auto: 'Done automatically', price_name: 'Price put back in the name', reopen: 'Opened again', suggest_archive: 'Suggested to archive', merge: 'Duplicate decided', different: 'Marked as different' };
+const ACTION = { approve: 'Approved', needs_photo: 'Needs a photo', photo: 'Photo added', skip: 'Skipped', auto: 'Done automatically', price_name: 'Price put back in the name', reopen: 'Opened again', suggest_archive: 'Suggested to archive', merge: 'Duplicate decided', different: 'Marked as different' };
 const who = id => id ? members[id] || 'Someone' : 'Claude', pct = (a, b) => b ? (Math.floor(a / b * 1000) / 10).toLocaleString('en-GB') + '%' : '0%';
 const dt = s => s ? new Date(s.length > 10 ? s : s + 'T12:00').toLocaleString('en-GB', s.length > 10 ? { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 const pic = (url, cls) => { if (!/^https:\/\//.test(url || '')) return el('span', null, 'noimg ' + (cls || '')); const i = el('img', null, cls); i.src = url; i.alt = ''; i.loading = 'lazy'; i.onerror = () => i.replaceWith(el('span', null, 'noimg ' + (cls || ''))); return i; };
@@ -1025,7 +1025,7 @@ async function topCard() {
   catch (e) { $('d-top').replaceChildren(el('li', e.message, 'soft')); }
 }
 // "What we did" tile: every change Yash and Tisha made on the site (history + categories), newest first; runs of the same action are grouped.
-const FEED = { approve: 'Approved', needs_photo: 'Sent for a photo', photo: 'Added a photo', skip: 'Skipped', reopen: 'Opened again', suggest_archive: 'Suggested to archive', dup_different: 'Marked as not the same', dup_same: 'Decided the same (merge)', merge: 'Decided a duplicate', edit: 'Edited',
+const FEED = { approve: 'Approved', needs_photo: 'Marked as needing a photo', photo: 'Added a photo', skip: 'Skipped', reopen: 'Opened again', suggest_archive: 'Suggested to archive', dup_different: 'Marked as not the same', dup_same: 'Decided the same (merge)', merge: 'Decided a duplicate', edit: 'Edited',
   price_barcode: 'Changed price or barcode', odoo_name: 'Sent names to Odoo', odoo_photo: 'Sent photos to Odoo', odoo_archive: 'Archived in Odoo', odoo_change: 'Changed in Odoo', odoo_move: 'Moved in Odoo', odoo_price: 'Sent prices to Odoo', odoo_stock: 'Sent stock counts to Odoo', cat_pos: 'Till buttons', cat_product: 'Product categories', cat_both: 'Categories' };
 let feedWho = null, feedRows = [], feedEnd = false;
 async function feedCard(more) {
@@ -1305,7 +1305,7 @@ function qLoad(force) {
 // v98 (Yash: a new name or photo did not show in the search until a refresh): a saved name or photo is put into the search list at once.
 function qPatch(name, a) {
   // kind as private.items() gives it: approved = done, needs_photo = photo, review = check (v99: the tag "Needs a photo" stayed after a photo was added)
-  const ch = name === 'decide' ? [{ id: a.p_id, name: a.p_action === 'skip' ? null : a.p_name, pic: !!a.p_image, kind: a.p_action === 'approve' ? 'done' : a.p_action === 'needs_photo' ? 'photo' : null }]
+  const ch = name === 'decide' ? [{ id: a.p_id, name: a.p_action === 'skip' ? null : a.p_name, pic: !!a.p_image, kind: a.p_action === 'approve' ? 'done' : a.p_action === 'needs_photo' ? 'check' : null }]   /* v110: Needs a photo now waits in Check products */
     : name === 'quick_photo' ? [{ id: a.p_id, pic: true }]
     : name === 'decide_quick' ? (a.p_items || []).map(x => ({ id: x.id, name: x.ok ? x.name : null, pic: !!x.image, kind: x.ok ? 'auto' : null })) : [];
   if (!ch.length || !qIdx) return; let hit = false;
