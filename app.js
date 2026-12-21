@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=98';
-import { initCats } from './cats.js?v=98';
-import { till } from './till.js?v=98';
+import { details, missing, label, barcodeKind } from './details.js?v=99';
+import { initCats } from './cats.js?v=99';
+import { till } from './till.js?v=99';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -1276,11 +1276,13 @@ function qLoad(force) {
 }
 // v98 (Yash: a new name or photo did not show in the search until a refresh): a saved name or photo is put into the search list at once.
 function qPatch(name, a) {
-  const ch = name === 'decide' ? [{ id: a.p_id, name: a.p_action === 'skip' ? null : a.p_name, pic: !!a.p_image }] : name === 'quick_photo' ? [{ id: a.p_id, pic: true }]
-    : name === 'decide_quick' ? (a.p_items || []).map(x => ({ id: x.id, name: x.ok ? x.name : null, pic: !!x.image })) : [];
+  // kind as private.items() gives it: approved = done, needs_photo = photo, review = check (v99: the tag "Needs a photo" stayed after a photo was added)
+  const ch = name === 'decide' ? [{ id: a.p_id, name: a.p_action === 'skip' ? null : a.p_name, pic: !!a.p_image, kind: a.p_action === 'approve' ? 'done' : a.p_action === 'needs_photo' ? 'photo' : null }]
+    : name === 'quick_photo' ? [{ id: a.p_id, pic: true }]
+    : name === 'decide_quick' ? (a.p_items || []).map(x => ({ id: x.id, name: x.ok ? x.name : null, pic: !!x.image, kind: x.ok ? 'auto' : null })) : [];
   if (!ch.length || !qIdx) return; let hit = false;
   for (const c of ch) { const p = qIdx.find(x => x.id === c.id); if (!p) continue; hit = true; QPICS.delete(c.id);
-    if (c.pic) p.image = true; if (c.name && c.name.trim()) { if (!p.old && p.name !== c.name.trim()) p.old = p.name; p.name = c.name.trim(); p.ln = p.name.toLowerCase(); p.hay = (p.name + ' ' + (p.old || '') + ' ' + (p.barcode || '') + ' ' + p.id).toLowerCase(); } }
+    if (c.pic) p.image = true; if (c.kind && ['done', 'photo', 'check', 'rs1'].includes(p.kind)) p.kind = c.kind === 'auto' ? (p.image ? 'done' : 'photo') : c.kind; if (c.name && c.name.trim()) { if (!p.old && p.name !== c.name.trim()) p.old = p.name; p.name = c.name.trim(); p.ln = p.name.toLowerCase(); p.hay = (p.name + ' ' + (p.old || '') + ' ' + (p.barcode || '') + ' ' + p.id).toLowerCase(); } }
   if (!hit) return;
   try { const c = JSON.parse(localStorage.getItem(QKEY) || 'null'); if (c?.rows) { c.rows = qIdx.map(p => [p.id, p.name, p.old, p.barcode, p.price, p.total, p.q12, p.image, p.kind]); localStorage.setItem(QKEY, JSON.stringify(c)); } } catch { /* memory only */ }
   if (!$('q-results').hidden && $('q').value.trim()) search();
