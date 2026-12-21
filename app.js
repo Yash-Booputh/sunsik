@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=76';
-import { initCats } from './cats.js?v=76';
-import { till } from './till.js?v=76';
+import { details, missing, label, barcodeKind } from './details.js?v=77';
+import { initCats } from './cats.js?v=77';
+import { till } from './till.js?v=77';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -1064,30 +1064,75 @@ $('pb-undo').onclick = async () => { try { await pbSave(pbItem.price, pbItem.bar
 $('pb-close').onclick = () => $('pb').close();
 $('i-x').onclick = () => $('item').close(); $('item').onclick = e => { if (e.target === $('item')) $('item').close(); };
 
-// Search as you type, in the bar at the top: every Odoo product, by name, barcode or number.
-let qAsked = 0, qSel = -1, qRows = [], qAll = 0;
-function closeSearch() { show('q-results', false); $('q').setAttribute('aria-expanded', 'false'); $('q').removeAttribute('aria-activedescendant'); qSel = -1; }
-function qMark() { [...$('q-results').querySelectorAll('[role=option]')].forEach((o, i) => o.setAttribute('aria-selected', i === qSel)); qSel >= 0 ? $('q').setAttribute('aria-activedescendant', 'qo' + qSel) : $('q').removeAttribute('aria-activedescendant'); }
-async function search() {
-  const v = $('q').value.trim(), mine = ++qAsked; if (!v) return closeSearch();
-  try {
-    const r = await rpc('browse', { p_q: v, p_sort: 'sold', p_limit: 8 }); if (mine !== qAsked || document.activeElement !== $('q')) return;
-    qAll = Object.values(r.counts).reduce((a, b) => a + b, 0); qRows = r.rows; qSel = -1;
-    const opts = qRows.map((p, i) => { const o = el('div', null, 'q-opt'), t = el('span'); o.id = 'qo' + i; o.setAttribute('role', 'option'); t.append(el('strong', p.name), el('small', [money(p.price), 'Stock ' + whole(p.total || 0), p.barcode || ''].filter(Boolean).join(' · '))); o.append(pic(p.image), t, kindTag(p.kind)); o.onmousedown = e => { e.preventDefault(); openItem(p.id); }; return o; });
-    const all = el('button', qAll ? 'See all ' + num(qAll) + (qAll === 1 ? ' result' : ' results') : 'Nothing found for \u201c' + v + '\u201d', 'q-all'); all.type = 'button'; all.disabled = !qAll; all.onmousedown = e => { e.preventDefault(); seeAll(); };
-    $('q-results').replaceChildren(...opts, all); show('q-results', true); $('q').setAttribute('aria-expanded', 'true');
-  } catch (e) { if (mine === qAsked) { $('q-results').replaceChildren(el('p', e.message, 'error')); show('q-results', true); } }
+// Search as you type, in the bar at the top (v77): every Odoo product is kept in this browser (rpc search_index, about 300 KB, refreshed every
+// 10 minutes, cached in localStorage) and searched here on every key, so results come at once. Same matching as rpc browse: every word must
+// appear in the name, old name, barcode or number. Order: exact barcode/number/name, then names starting with what was typed, then best sellers.
+// Phone: the search opens full screen with a Cancel button. Empty box: the products opened last.
+let qSel = -1, qRows = [], qAll = 0, qIdx = null, qIdxAt = 0, qLoading = null;
+const QKEY = 'sunsik-qidx', QRECENT = 'sunsik-qrecent', phone = () => matchMedia('(max-width:720px)').matches;
+function qPrep(rows) { return rows.map(([id, name, old, barcode, price, total, q12, image, kind]) => ({ id, name, old, barcode, price, total, q12, image, kind, hay: (name + ' ' + (old || '') + ' ' + (barcode || '') + ' ' + id).toLowerCase(), ln: (name || '').toLowerCase() })); }
+function qLoad(force) {
+  if (!force && qIdx && Date.now() - qIdxAt < 600e3) return Promise.resolve();
+  if (!qIdx) { try { const c = JSON.parse(localStorage.getItem(QKEY) || 'null'); if (c?.user === session?.user && c.rows) { qIdx = qPrep(c.rows); qIdxAt = Date.parse(c.at) || 0; if (!force && Date.now() - qIdxAt < 600e3) return Promise.resolve(); } } catch { /* no cache */ } }
+  return qLoading ||= rpc('search_index').then(r => { qIdx = qPrep(r.rows); qIdxAt = Date.now(); try { localStorage.setItem(QKEY, JSON.stringify({ user: session?.user, at: new Date().toISOString(), rows: r.rows })); } catch { /* storage full: keep in memory */ } if (document.activeElement === $('q') || !$('q-results').hidden) search(); })
+    .catch(() => null).finally(() => { qLoading = null; });
 }
-function seeAll() { const v = $('q').value.trim(); closeSearch(); $('q').blur(); openBrowse({ q: v, kind: '' }); }
-$('q').oninput = () => { clearTimeout(search.t); search.t = setTimeout(search, 180); };
-$('q').onfocus = () => { if ($('q').value.trim()) search(); };
-$('q').onblur = () => setTimeout(closeSearch, 120);
+function qFind(v) {
+  const q = v.toLowerCase(), words = q.split(/\s+/).filter(Boolean), out = [];
+  for (const p of qIdx) { let ok = true; for (const w of words) if (!p.hay.includes(w)) { ok = false; break; } if (ok) out.push(p); }
+  const rank = p => p.barcode === v || String(p.id) === v || p.ln === q ? 0 : p.ln.startsWith(q) ? 1 : p.ln.startsWith(words[0]) || p.ln.includes(' ' + words[0]) ? 2 : 3;
+  const kindLast = p => p.kind === 'archived' || p.kind === 'copy' ? 1 : 0;
+  out.sort((a, b) => kindLast(a) - kindLast(b) || rank(a) - rank(b) || (b.q12 || 0) - (a.q12 || 0));
+  return out;
+}
+function hl(text, words) {   // the typed words in bold
+  const f = document.createDocumentFragment(), low = text.toLowerCase(), marks = [];
+  for (const w of words) { let i = low.indexOf(w); while (w && i >= 0) { marks.push([i, i + w.length]); i = low.indexOf(w, i + w.length); } }
+  marks.sort((a, b) => a[0] - b[0]); let at = 0;
+  for (const [x, y] of marks) { if (y <= at) continue; const s0 = Math.max(x, at); if (s0 > at) f.append(text.slice(at, s0)); const m = el('mark', text.slice(s0, y)); f.append(m); at = y; }
+  f.append(text.slice(at)); return f;
+}
+function qOpen(on) { document.body.classList.toggle('searching', on && phone()); }
+function closeSearch() { show('q-results', false); $('q').setAttribute('aria-expanded', 'false'); $('q').removeAttribute('aria-activedescendant'); qSel = -1; }
+function qMark() { const o = [...$('q-results').querySelectorAll('[role=option]')]; o.forEach((x, i) => x.setAttribute('aria-selected', i === qSel)); if (qSel >= 0) { $('q').setAttribute('aria-activedescendant', 'qo' + qSel); o[qSel]?.scrollIntoView({ block: 'nearest' }); } else $('q').removeAttribute('aria-activedescendant'); }
+function qGo(p) { try { const r = JSON.parse(localStorage.getItem(QRECENT) || '[]').filter(id => id !== p.id); r.unshift(p.id); localStorage.setItem(QRECENT, JSON.stringify(r.slice(0, 8))); } catch { /* fine */ }
+  closeSearch(); qOpen(false); $('q').blur(); openItem(p.id); }
+function qRow(p, i, words) {
+  const o = el('div', null, 'q-opt'), t = el('span'), name = el('strong'); o.id = 'qo' + i; o.setAttribute('role', 'option');
+  name.append(hl(p.name, words));
+  const meta = el('small'); meta.append(el('b', money(p.price)), ' \u00b7 Stock ' + whole(p.total || 0) + (p.barcode ? ' \u00b7 ' : '')); if (p.barcode) meta.append(hl(p.barcode, words));
+  t.append(name, meta); if (p.old && words.some(w => !p.name.toLowerCase().includes(w) && p.old.toLowerCase().includes(w))) { const od = el('small', null, 'q-old'); od.append('Odoo: ', hl(p.old, words)); t.append(od); }
+  o.append(pic(p.image), t, kindTag(p.kind)); o.onmousedown = e => e.preventDefault(); o.onclick = () => qGo(p); return o;
+}
+function search() {
+  const v = $('q').value.trim(); show('q-clear', !!$('q').value); qSel = -1;
+  if (!v) {   // empty: the products opened last
+    let ids = []; try { ids = JSON.parse(localStorage.getItem(QRECENT) || '[]'); } catch { /* none */ }
+    qRows = qIdx ? ids.map(id => qIdx.find(p => p.id === id)).filter(Boolean) : []; qAll = 0;
+    if (!qRows.length) { if (phone() && document.body.classList.contains('searching')) { $('q-results').replaceChildren(el('p', 'Type a name, a barcode or a number.', 'q-hint')); show('q-results', true); } else closeSearch(); return; }
+    $('q-results').replaceChildren(el('p', 'Opened lately', 'q-head'), ...qRows.map((p, i) => qRow(p, i, []))); show('q-results', true); $('q').setAttribute('aria-expanded', 'true'); return;
+  }
+  if (!qIdx) { $('q-results').replaceChildren(el('p', 'Getting the products ready\u2026', 'q-hint')); show('q-results', true); qLoad(); return; }
+  const found = qFind(v), words = v.toLowerCase().split(/\s+/).filter(Boolean); qAll = found.length; qRows = found.slice(0, phone() ? 30 : 10);
+  const all = el('button', qAll ? 'See all ' + num(qAll) + (qAll === 1 ? ' result' : ' results') + ' \u2192' : 'Nothing found for \u201c' + v + '\u201d', 'q-all'); all.type = 'button'; all.disabled = !qAll; all.onmousedown = e => e.preventDefault(); all.onclick = seeAll;
+  $('q-results').replaceChildren(...qRows.map((p, i) => qRow(p, i, words)), all); $('q-results').scrollTop = 0; show('q-results', true); $('q').setAttribute('aria-expanded', 'true');
+}
+function seeAll() { const v = $('q').value.trim(); closeSearch(); qOpen(false); $('q').blur(); openBrowse({ q: v, kind: '' }); }
+$('q').oninput = () => { if (!document.body.classList.contains('searching')) qOpen(true); search(); };
+$('q').onpointerdown = () => { if (!document.body.classList.contains('searching')) qOpen(true); };
+$('q').onfocus = () => { qOpen(true); qLoad(); search(); };
+$('q').onblur = () => { if (!document.body.classList.contains('searching')) setTimeout(closeSearch, 120); };
+$('q-clear').onmousedown = e => e.preventDefault();
+$('q-clear').onclick = () => { $('q').value = ''; $('q').focus(); search(); };
+$('q-cancel').onclick = () => { $('q').value = ''; show('q-clear', false); closeSearch(); qOpen(false); $('q').blur(); };
+$('q-results').addEventListener('touchstart', () => { if (phone()) $('q').blur(); }, { passive: true });   // scrolling the list hides the keyboard
 $('q').onkeydown = e => {
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if ($('q-results').hidden) return search(); e.preventDefault(); const n = qRows.length; qSel = !n ? -1 : e.key === 'ArrowDown' ? (qSel + 1 >= n ? -1 : qSel + 1) : (qSel - 1 < -1 ? n - 1 : qSel - 1); qMark(); }
-  else if (e.key === 'Enter') { e.preventDefault(); if (qSel >= 0 && qRows[qSel]) openItem(qRows[qSel].id); else if ($('q').value.trim()) seeAll(); }
-  else if (e.key === 'Escape') { closeSearch(); $('q').blur(); }
+  else if (e.key === 'Enter') { e.preventDefault(); if (qSel >= 0 && qRows[qSel]) qGo(qRows[qSel]); else if (qRows.length === 1 && qAll === 1) qGo(qRows[0]); else if ($('q').value.trim()) seeAll(); }
+  else if (e.key === 'Escape') { if ($('q').value) { $('q').value = ''; search(); } else { closeSearch(); qOpen(false); $('q').blur(); } }
 };
 addEventListener('keydown', e => { if (e.key === '/' && session && !e.ctrlKey && !e.metaKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') && !document.querySelector('dialog[open]')) { e.preventDefault(); $('q').focus(); $('q').select(); } });
+setTimeout(() => { if (session) qLoad(); }, 4000);   // get the list ready soon after the page opens
 
 // Menus in the bar: To do, and the account.
 const MENUS = [['work-btn', 'work-menu'], ['me-btn', 'me-menu']];
