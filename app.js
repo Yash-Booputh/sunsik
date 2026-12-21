@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=89';
-import { initCats } from './cats.js?v=89';
-import { till } from './till.js?v=89';
+import { details, missing, label, barcodeKind } from './details.js?v=90';
+import { initCats } from './cats.js?v=90';
+import { till } from './till.js?v=90';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -790,6 +790,9 @@ function actDraw(headOnly) {
     && (!act.who || x.by === act.who) && (!act.what || kindsOf(x).includes(act.what)) && (!act.shop || (x.src === 'shop' && String(x.shop) === act.shop)));
   const out = []; let day = '';
   for (const x of rows) { const d = x.at.slice(0, 10); if (d !== day) { day = d; out.push(el('h4', d === muDay() ? 'Today' : d === addDays(muDay(), -1) ? 'Yesterday' : dayName(d), 'act-day')); } out.push(x.src === 'shop' ? actShop(x) : actUs(x)); }
+  const toClean = actRows.filter(x => x.src === 'shop' && x.step === 'clean').length;   // v90: one button for all of them, no clicking one by one
+  if (toClean) { const bar = el('div', null, 'act-cleanall'), b = el('button', 'Clean them', 'act-clean'); b.type = 'button'; b.onclick = () => { quickKind = 'new'; localStorage.setItem('sunsik-qkind', 'new'); tab('quick'); };
+    bar.append(el('span', num(toClean) + (toClean === 1 ? ' new product or photo' : ' new products and photos') + ' from the shops to clean'), b); out.unshift(bar); }
   $('act-list').replaceChildren(...(out.length ? out : [el('p', act.show === 'check' ? 'Nothing needs attention. The shops\u2019 changes look fine.' : 'Nothing here for this choice.', 'soft act-empty')]));
 }
 function actHead(x, verb) {
@@ -816,7 +819,8 @@ function actShop(c) {
 }
 // Clean it: bring the product from Odoo now (odoo-sales {bring}: reads it, copies the worker's photo), then open it first in Check products.
 async function cleanIt(c, b) {
-  if (b.disabled) return; b.disabled = true; b.textContent = 'Opening...';
+  if (b.disabled) return; if (c.inq) { quickKind = ''; quickFirst = c.product_id; tab('quick'); return; }   // already in Check products (the live read brings them by itself)
+  b.disabled = true; b.textContent = 'Opening...';
   try { const r = await api(SALES_FN, { method: 'POST', body: JSON.stringify({ bring: c.product_id, kind: c.what === 'new' ? 'new' : 'photo' }), slow: true });
     if (r?.result === 'skipped') { toast('This product is archived or a duplicate copy: nothing to clean.'); b.disabled = false; b.textContent = 'Clean it'; return; }
     quickKind = ''; quickFirst = c.product_id; tab('quick'); }

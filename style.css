@@ -434,3 +434,4 @@ main img,dialog#item img{cursor:zoom-in}#found-list img,#copies img{cursor:point
 
 /* v89 Activity: step of a new product or photo */
 .act-step{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px}.act-st{font-size:13px;font-weight:600;color:#8a5600}.act-st.ok{color:#2f7d4f}.act-clean{min-height:36px;padding:0 16px;border-radius:999px;font-size:14px;font-weight:600;background:var(--accent);border-color:var(--accent);color:#fff}
+.act-cleanall{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px;padding:12px 14px;border:1px solid #f0d8a8;border-radius:12px;background:#fff8ea;font-weight:600}
