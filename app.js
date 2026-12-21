@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=94';
-import { initCats } from './cats.js?v=94';
-import { till } from './till.js?v=94';
+import { details, missing, label, barcodeKind } from './details.js?v=95';
+import { initCats } from './cats.js?v=95';
+import { till } from './till.js?v=95';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -547,10 +547,16 @@ const SYNC = [['names', 'Names', 'Approved or edited names that differ from the 
   ['archive', 'To archive', 'Products we agreed to archive that are still active in Odoo. The button holds any that still have stock or sold in the last 90 days.'], ['stock', 'Stock counts', 'Counts saved on the Stock page. Before Odoo is changed, what was sold or moved after the count is taken off.']];
 const SENT = [['all', 'Everything'], ['name', 'Names'], ['photo', 'Photos'], ['category', 'Categories'], ['move', 'Products moved'], ['price', 'Prices'], ['barcode', 'Barcodes'], ['archive', 'Archived'], ['stock', 'Stock']];
 let yGroup = 'names', yRows = [], yAsked = 0, yCounts = {}, yView = 'wait', ySent = 'all';
+// v95 (Yash: redesign): one list of everything waiting, grouped by kind, only kinds that have something; no tabs.
+const Y_ORDER = ['names', 'photos', 'prices', 'merges', 'moves', 'cats', 'archive', 'stock'];
+const Y_ONE = { names: ['name', 'names'], photos: ['photo', 'photos'], prices: ['price or barcode', 'prices and barcodes'], merges: ['merge', 'merges'], moves: ['product moved', 'products moved'], cats: ['category change', 'category changes'], archive: ['to archive', 'to archive'], stock: ['stock count', 'stock counts'] };
+const Y_HELP = { names: 'Odoo gets the clean name.', photos: 'Square and sharp for the till. A shop\u2019s own photo stays the same picture.', prices: 'Held if a worker changed it in Odoo since, or a price list sets it.', merges: 'The copy is archived; its barcode moves to the kept product.', moves: 'Into the till button or category we chose.', cats: 'Till buttons and product categories.', archive: 'Held if it still has stock or sold in the last 90 days.', stock: 'What sold after the count is taken off first.' };
+const ySecRows = {};
 const syncTotal = c => ['names', 'photos', 'cats', 'moves', 'prices', 'merges', 'archive', 'stock'].reduce((a, k) => a + (+c?.[k] || 0), 0);
 function syncBadge(c) { yCounts = c; const n = syncTotal(c); $('nsync').hidden = !n; $('nsync').textContent = num(n); }
 const KIND_NAME = { pos: 'Till button', product: 'Product category' };
-function syncView(v) { yView = v; show('y-go', false); $('y-title').textContent = v === 'sent' ? 'Sent to Odoo' : 'Waiting to upload to Odoo'; $('y-view-wait').setAttribute('aria-pressed', v === 'wait'); $('y-view-sent').setAttribute('aria-pressed', v === 'sent'); syncList(); }
+function syncView(v) { yView = v; show('y-go', false); $('y-title').textContent = v === 'sent' ? 'Sent to Odoo' : 'Upload to Odoo'; show('y-view-wait', v === 'sent'); show('y-view-sent', v !== 'sent');
+  show('y-card', v !== 'sent'); show('y-secs', v !== 'sent'); show('y-groups', v === 'sent'); show('y-help', v === 'sent'); show('y-list', v === 'sent'); if (v !== 'sent') show('y-more', false); syncList(); }
 async function syncList(more) {
   const mine = ++yAsked; if (!more) { yRows = []; $('y-list').replaceChildren(...skel(6)); }
   try {
@@ -564,25 +570,36 @@ async function syncList(more) {
       more ? $('y-list').append(...out) : $('y-list').replaceChildren(...(out.length ? out : [el('li', 'Nothing sent yet.', 'soft')]));
       show('y-more', r.rows.length === 50); return;
     }
-    const r = await rpc('odoo_pending', { p_type: yGroup, p_from: more ? yRows.length : 0 }); if (mine !== yAsked) return;
-    const c = r.counts; syncBadge(c); const total = syncTotal(c);
-    show('y-go', total > 0);
-    groups('y-groups', SYNC, yGroup, c, k => { yGroup = k; syncList(); }); $('y-groups').className = 'groups eight'; $('y-help').textContent = SYNC.find(g => g[0] === yGroup)[2];
-    $('y-top').textContent = total ? num(total) + (total === 1 ? ' change' : ' changes') + ' waiting to be uploaded to Odoo.' : 'Odoo has everything. Nothing is waiting.';
-    show('y-warn', !!c.clash); $('y-warn').textContent = c.clash ? num(c.clash) + (c.clash === 1 ? ' product was' : ' products were') + ' also changed in Odoo since our change (seen in the newest backup). Check them before the upload: they say "Changed in Odoo since".' : '';
-    yRows = [...yRows, ...r.rows]; const rows = r.rows.map(syncRow);
-    more ? $('y-list').append(...rows) : $('y-list').replaceChildren(...(rows.length ? rows : [el('li', 'Nothing waiting here. Odoo has all of it.', 'soft')]));
-    show('y-more', yRows.length < (c[yGroup] || 0));
+    if (!more && !$('y-secs').childElementCount) $('y-secs').replaceChildren(...skel(6, 'div'));
+    const first = await rpc('odoo_pending', { p_type: 'names', p_from: 0 }); if (mine !== yAsked) return;
+    const c = first.counts; syncBadge(c); const total = syncTotal(c), kinds = Y_ORDER.filter(k => +c[k] > 0);
+    show('y-go', total > 0); $('y-card').classList.toggle('y-done', !total);
+    $('y-top').textContent = total ? num(total) + (total === 1 ? ' change ready for Odoo' : ' changes ready for Odoo') : 'Odoo has everything. Nothing is waiting.';
+    $('y-parts').textContent = kinds.map(k => num(c[k]) + ' ' + Y_ONE[k][+c[k] === 1 ? 0 : 1]).join(' \u00b7 ');
+    show('y-warn', !!c.clash); $('y-warn').textContent = c.clash ? num(c.clash) + (c.clash === 1 ? ' was' : ' were') + ' also changed in Odoo by a worker since: look at the red line first.' : '';
+    const got = await Promise.all(kinds.map(k => k === 'names' ? first : rpc('odoo_pending', { p_type: k, p_from: 0 }))); if (mine !== yAsked) return;
+    const secs = kinds.map((k, i) => { ySecRows[k] = got[i].rows; return ySection(k, +c[k], got[i].rows); });
+    $('y-secs').replaceChildren(...(secs.length ? secs : [el('p', 'Every change made on this site is in Odoo.', 'soft y-empty')]));
   } catch (e) { if (mine === yAsked) $('y-list').replaceChildren(el('li', e.message, 'error')); }
 }
-function syncRow(p) {
+function ySection(k, n, rows) {
+  const s = el('section', null, 'y-sec'), head = el('div', null, 'y-sec-h'), list = el('ul', null, 'list');
+  head.append(el('h3', SYNC.find(g => g[0] === k)[1] + ' \u00b7 ' + num(n)), el('small', Y_HELP[k], 'soft'));
+  list.append(...rows.map(p => syncRow(p, k))); s.append(head, list);
+  if (rows.length < n) { const b = el('button', 'Show ' + num(Math.min(50, n - rows.length)) + ' more', 'y-sec-more'); b.type = 'button';
+    b.onclick = async () => { b.disabled = true; try { const r = await rpc('odoo_pending', { p_type: k, p_from: ySecRows[k].length }); ySecRows[k] = [...ySecRows[k], ...r.rows]; list.append(...r.rows.map(p => syncRow(p, k)));
+      if (ySecRows[k].length >= n) b.remove(); else { b.disabled = false; b.textContent = 'Show ' + num(Math.min(50, n - ySecRows[k].length)) + ' more'; } } catch (e) { toast(e.message); b.disabled = false; } };
+    s.append(b); }
+  return s;
+}
+function syncRow(p, yGroup) {
   const go = yGroup === 'cats' ? () => { cats.go(p.kind, p.what === 'gone' ? null : p.id); tab('cats'); } : () => openItem(p.id);
   const li = hit(el('li', null, 'plain y-row'), go), t = el('span'), by = p.at ? who(p.by) + ', ' + ago(p.at) : '';
   if (yGroup === 'photos') { const pair = el('span', null, 'y-pair'); pair.append(pic(p.odoo_image || (p.worker ? URL_ + '/storage/v1/object/public/product-photos/' + p.id + '/odoo-worker.jpg' : null)), el('b', '\u2192'), pic(p.image)); li.append(pair); }
   else if (yGroup !== 'cats') li.append(pic(p.image));
   t.append(el('strong', p.name || ''));
-  if (yGroup === 'names') t.append(el('small', 'In Odoo: ' + (p.odoo || 'unknown')));
-  if (yGroup === 'photos') t.append(el('small', (p.worker ? 'The shop\u2019s own photo, made square and sharp for the till' : p.odoo_image ? 'Replaces the photo we put in Odoo' : 'Odoo has no photo for it yet') + (p.general ? ' \u00b7 general image' : '')));
+  if (yGroup === 'names') t.append(el('small', 'Now in Odoo: ' + (p.odoo || 'unknown')));
+  if (yGroup === 'photos') t.append(el('small', (p.worker ? 'The shop\u2019s photo, made sharp' : p.odoo_image ? 'Replaces our earlier photo' : 'First photo in Odoo') + (p.general ? ' \u00b7 general image' : '')));
   if (yGroup === 'cats') t.append(el('small', KIND_NAME[p.kind] + ' \u00b7 ' + p.detail));
   if (yGroup === 'moves') t.append(el('small', KIND_NAME[p.kind] + ': ' + p.was + ' \u2192 ' + p.now));
   if (yGroup === 'merges') t.append(el('small', 'Copy of: ' + p.keep_name + ' · ' + (p.barcode && p.barcode !== p.keep_barcode ? 'its barcode ' + p.barcode + ' moves to it' : p.barcode ? 'same barcode' : 'no barcode') + (Math.abs(p.price - p.keep_price) >= 0.5 ? ' · price to keep Rs ' + p.price + ' (Odoo Rs ' + p.keep_price + '): the price change goes first' : '')));
@@ -590,7 +607,7 @@ function syncRow(p) {
   if (yGroup === 'archive') t.append(el('small', p.note || ''));
   if (yGroup === 'stock') t.append(el('small', (SHOPS[p.shop] || p.shop) + ': counted ' + whole(p.qty) + ', Odoo says ' + whole(p.odoo || 0)));
   if (p.odoo_now) t.append(el('small', 'Changed in Odoo since: ' + p.odoo_now + ' (a worker did it, check first)', 'y-clash'));
-  if (by) t.append(el('small', 'Changed by ' + by));
+  if (by) t.append(el('small', by, 'y-by'));
   li.append(t); return li;
 }
 const SENT_TYPE = { name: 'Name', photo: 'Photo', category: 'Categories', move: 'Moved', archive: 'Archived', stock: 'Stock', barcode: 'Barcode', price: 'Price' };

@@ -11,7 +11,7 @@
 <link rel="icon" type="image/png" href="icon-48.png"><link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=94">
+<link rel="stylesheet" href="style.css?v=95">
 </head>
 <body>
 <div id="boot" class="boot" aria-live="polite"><img src="logo.jpg" alt="Sunsik Bookshop" width="180" height="180"><h1 class="boot-name">Sunsik Management System</h1><div class="boot-bar"><i></i></div><p>Opening…</p></div>
@@ -195,14 +195,14 @@
     <div id="act-list" class="act-list"></div>
   </section>
   <section id="sync" hidden>
-    <div class="b-head"><h2 id="y-title">Waiting to upload to Odoo</h2>
-      <div class="y-views" role="group" aria-label="Show"><button id="y-view-wait" type="button" aria-pressed="true">Waiting</button><button id="y-view-sent" type="button" aria-pressed="false">Sent to Odoo</button></div><button id="y-go" class="primary" type="button" hidden>Upload to Odoo</button></div>
-    <p class="soft">Nothing changed here reaches Odoo by itself. <b>Upload to Odoo</b> sends everything below, with every check, and reads it back. Anything Odoo cannot take safely is held and shown.</p>
-    <p id="y-top" class="y-top"></p>
-    <p id="y-warn" class="notice" hidden></p>
-    <div id="y-groups" class="groups six" role="group" aria-label="Kind of change"></div>
-    <p id="y-help" class="soft"></p>
-    <ul id="y-list" class="list"></ul><button id="y-more" hidden>Show more</button>
+    <div class="y-head"><h2 id="y-title">Upload to Odoo</h2><button id="y-view-sent" class="linkish" type="button">Sent to Odoo &rsaquo;</button><button id="y-view-wait" class="linkish" type="button" hidden>&lsaquo; Back to waiting</button></div>
+    <div id="y-card" class="y-card"><div class="y-card-t"><b id="y-top">Looking at what is waiting...</b><span id="y-parts"></span><small id="y-warn" class="y-clash" hidden></small>
+      <small class="soft">Nothing reaches Odoo until you press the button. Every change is checked and read back; anything Odoo cannot take safely is held.</small></div>
+      <button id="y-go" class="primary" type="button" hidden>Upload to Odoo</button></div>
+    <div id="y-secs" class="y-secs"></div>
+    <div id="y-groups" class="groups nine" role="group" aria-label="Kind of change" hidden></div>
+    <p id="y-help" class="soft" hidden></p>
+    <ul id="y-list" class="list" hidden></ul><button id="y-more" hidden>Show more</button>
   </section>
   <section id="skipped" hidden><h2>Skipped by both of you</h2><p id="skipped-text"></p><ul id="skipped-list" class="list"></ul></section>
 </main>
@@ -265,6 +265,6 @@
   <div class="bar"><button class="primary">Save</button><button type="button" id="pb-undo">Take back</button><button type="button" id="pb-close">Close</button></div></form>
 </dialog>
 <div id="toast" role="status" hidden><span id="toast-text"></span><button id="undo">Undo</button></div>
-<script src="app.js?v=94" type="module"></script>
+<script src="app.js?v=95" type="module"></script>
 </body>
 </html>
