@@ -11,7 +11,7 @@
 <link rel="icon" type="image/png" href="icon-48.png"><link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=84">
+<link rel="stylesheet" href="style.css?v=85">
 </head>
 <body>
 <div id="boot" class="boot" aria-live="polite"><img src="logo.jpg" alt="Sunsik Bookshop" width="180" height="180"><h1 class="boot-name">Sunsik Management System</h1><div class="boot-bar"><i></i></div><p>Opening…</p></div>
@@ -36,10 +36,12 @@
         <button id="tab-review" type="button"><span>Review<small>One product at a time</small></span><b id="left"></b></button>
         <button id="tab-dups" type="button"><span>Duplicates<small>Two products, one barcode</small></span><b id="ndups"></b></button>
         <button id="tab-skipped" type="button"><span>Skipped<small>Skipped by both of you</small></span><b id="nskipped"></b></button>
+        <button id="go-check" type="button"><span>Shop changes<small>Check what the shops changed in Odoo</small></span><b id="ncheck"></b></button>
       </div>
     </div>
-    <button id="tab-stock" type="button">Stock</button>
-    <button id="tab-archive" type="button">Archive</button>
+    <button id="tab-act" type="button">Activity <span id="nact" class="badge" hidden></span></button>
+    <button id="tab-stock" type="button" hidden>Stock</button>
+    <button id="tab-archive" type="button" hidden>Archive</button>
     <button id="tab-sync" type="button">Upload <span id="nsync" class="badge" hidden></span></button>
     <div class="menu">
       <button id="me-btn" class="me" type="button" aria-expanded="false" aria-controls="me-menu" aria-label="Account"></button>
@@ -51,6 +53,7 @@
   <button type="button" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Dashboard</span></button>
   <button type="button" data-go="sales" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Sales</span></button>
   <button type="button" data-go="browse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10"/></svg><span>Products</span></button>
+  <button type="button" data-go="act"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Activity</span><b class="bbadge" data-of="nact" hidden></b></button>
   <button type="button" data-go="todo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg><span>To do</span><b class="bbadge" data-of="nwork" hidden></b></button>
   <button type="button" data-go="more"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>More</span><b class="bbadge" data-of="nsync" hidden></b></button>
 </nav>
@@ -109,7 +112,7 @@
     <div id="d-money" class="d-money" hidden></div>
     <div class="d-cols d-live">
       <article class="h-card d-sold" id="d-soldcard" hidden><h3>Sold today, live</h3><div id="d-sold-shop" class="d-seg d-soldseg"></div><p id="d-sold-sub" class="soft small"></p><div id="d-sold" class="d-feed"></div></article>
-      <article class="h-card"><h3>Changes the workers made in Odoo today</h3><p class="soft small">New products, names, prices, barcodes and archives done at the shops (not by us).</p><ul id="d-changes" class="d-list"></ul></article>
+      <article class="h-card"><div class="d-cardhead"><h3>Changes at the shops today</h3><button id="d-changes-all" type="button" class="linkish">Open Activity</button></div><p id="d-changes-sub" class="soft small">New products, names, prices, barcodes, archives and photos done in Odoo at the shops.</p><ul id="d-changes" class="d-list"></ul></article>
     </div>
     <article id="d-night" class="h-card d-night"></article>
     <div class="d-cols">
@@ -134,6 +137,7 @@
     </div>
   </section>
   <section id="browse" hidden>
+    <div class="p-views" role="group" aria-label="Products view"><button type="button" data-pv="browse" aria-pressed="true">All products</button><button type="button" data-pv="stock">Stock</button><button type="button" data-pv="archive">Archive</button></div>
     <div class="b-head"><h2>All products</h2><p id="b-count" class="soft"></p></div>
     <div class="b-filters">
       <input id="b-q" type="search" placeholder="Filter by name, barcode or number" aria-label="Filter products" autocomplete="off">
@@ -167,6 +171,7 @@
     <details id="dup-done"><summary>Already decided</summary><ul id="dup-list" class="list"></ul></details>
   </section>
   <section id="stock" hidden>
+    <div class="p-views" role="group" aria-label="Products view"><button type="button" data-pv="browse">All products</button><button type="button" data-pv="stock" aria-pressed="true">Stock</button><button type="button" data-pv="archive">Archive</button></div>
     <div class="filters"><input id="s-find" type="search" placeholder="Find a product or barcode" aria-label="Find a product or barcode">
       <select id="s-shop" aria-label="Shop"><option value="">All shops</option></select></div>
     <div id="s-groups" class="groups" role="group" aria-label="Stock problem"></div>
@@ -175,10 +180,18 @@
     <p class="soft p-foot">Stock as it was in the Odoo backup of 17 December 2026.</p>
   </section>
   <section id="archive" hidden>
+    <div class="p-views" role="group" aria-label="Products view"><button type="button" data-pv="browse">All products</button><button type="button" data-pv="stock">Stock</button><button type="button" data-pv="archive" aria-pressed="true">Archive</button></div>
     <div id="a-groups" class="groups" role="group" aria-label="Archive list"></div>
     <p id="a-help" class="soft"></p>
     <input id="a-find" type="search" placeholder="Find a product or barcode" aria-label="Find a product or barcode">
     <ul id="a-list" class="list"></ul><button id="a-more" hidden>Show more</button>
+  </section>
+  <section id="act" hidden>
+    <div class="h-head"><div><h2>Activity</h2><p id="act-sub" class="soft">Everything that happened to the products: at the shops and on this site.</p></div><button id="act-refresh" type="button">Refresh</button></div>
+    <div id="act-show" class="d-seg act-show"></div>
+    <div class="act-filters"><div id="act-when" class="d-seg"></div>
+      <select id="act-who" aria-label="Who"></select><select id="act-what" aria-label="What"></select><select id="act-shop" aria-label="Shop"></select></div>
+    <div id="act-list" class="act-list"></div>
   </section>
   <section id="sync" hidden>
     <div class="b-head"><h2 id="y-title">Waiting to upload to Odoo</h2>
@@ -251,6 +264,6 @@
   <div class="bar"><button class="primary">Save</button><button type="button" id="pb-undo">Take back</button><button type="button" id="pb-close">Close</button></div></form>
 </dialog>
 <div id="toast" role="status" hidden><span id="toast-text"></span><button id="undo">Undo</button></div>
-<script src="app.js?v=84" type="module"></script>
+<script src="app.js?v=85" type="module"></script>
 </body>
 </html>
