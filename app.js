@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=103';
-import { initCats } from './cats.js?v=103';
-import { till } from './till.js?v=103';
+import { details, missing, label, barcodeKind } from './details.js?v=104';
+import { initCats } from './cats.js?v=104';
+import { till } from './till.js?v=104';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -52,7 +52,8 @@ function setPhoto(url) {
 $('photo').onload = () => { $('photo').dataset.ok = '1'; show('photo', true); $('photo-msg').textContent = ''; buttons(); };
 $('photo').onerror = () => { if ($('photo').dataset.url) $('photo-msg').textContent = 'This photo will not open'; buttons(); };
 const BACK_NAME = { home: 'Dashboard', sales: 'Sales', browse: 'Products', cats: 'Categories', quick: 'Check products', dups: 'Duplicates', skipped: 'Skipped', stock: 'Stock', archive: 'Archive', sync: 'Upload', act: 'Activity' };
-function buttons() { const cb = !!(backTo && product && backTo.id === product.id); show('cancel-bar', cb); if (cb) $('cancel-where').textContent = 'Cancel, back to ' + (BACK_NAME[backTo.tab] || 'Dashboard'); $('add').textContent = $('photo').dataset.url ? 'Change photo' : 'Add photo'; $('add').disabled = busy; $('recrop').hidden = !$('photo').dataset.ok; $('recrop').disabled = busy; facts(); for (const b of $('options').children) b.setAttribute('aria-pressed', b.dataset.name === $('name').value.trim()); $('approve').disabled = busy || !$('name').value.trim() || !$('photo').dataset.ok; $('needs').disabled = $('skip').disabled = busy; }
+const opened = () => !!(backTo && product && backTo.id === product.id);
+function buttons() { const cb = opened(); $('skip').textContent = cb ? 'Cancel' : 'Skip'; $('skip').title = cb ? 'Change nothing and go back to ' + (BACK_NAME[backTo.tab] || 'the Dashboard') : ''; $('add').textContent = $('photo').dataset.url ? 'Change photo' : 'Add photo'; $('add').disabled = busy; $('recrop').hidden = !$('photo').dataset.ok; $('recrop').disabled = busy; facts(); for (const b of $('options').children) b.setAttribute('aria-pressed', b.dataset.name === $('name').value.trim()); $('approve').disabled = busy || !$('name').value.trim() || !$('photo').dataset.ok; $('needs').disabled = $('skip').disabled = busy; }
 
 // Shows every detail of the original name. One that is missing from the final name becomes a button that adds it back.
 function facts() {
@@ -925,7 +926,7 @@ $('login').onsubmit = async e => {
   catch (x) { $('login-error').textContent = x.status === 400 ? 'Wrong email or password.' : x.message; } finally { b.disabled = false; }
 };
 $('logout').onclick = async () => { try { await api('/auth/v1/logout?scope=local', { method: 'POST' }); } catch { /* log out here anyway */ } save(null); start(); };
-$('approve').onclick = () => decide('approve', 'Approved'); $('needs').onclick = () => decide('needs_photo', 'Sent for a shop photo'); $('skip').onclick = () => decide('skip', (product?.skipped_by || []).some(id => id !== session.user) ? 'You both skipped it. It is now in Skipped.' : 'Skipped. It goes to ' + other() + '.');
+$('approve').onclick = () => decide('approve', 'Approved'); $('needs').onclick = () => decide('needs_photo', 'Sent for a shop photo'); $('skip').onclick = () => opened() ? cancelOpen() : decide('skip', (product?.skipped_by || []).some(id => id !== session.user) ? 'You both skipped it. It is now in Skipped.' : 'Skipped. It goes to ' + other() + '.');
 $('name').oninput = buttons; $('image').onchange = () => setPhoto($('image').value.trim()); $('again').onclick = next; $('to-dups').onclick = () => tab('dups'); $('takeback').onclick = async () => { try { await rpc('take_back_skipped'); await next(); } catch (e) { problem(e); } };
 for (const t of TABS) $('tab-' + t).onclick = () => tab(t); $('brand').onclick = () => { if (session) tab('home'); };
 $('add').onclick = () => $('file').click(); $('file').onchange = () => { openCrop($('file').files[0]); $('file').value = ''; };
@@ -1279,7 +1280,7 @@ $('pb-form').onsubmit = async e => {
 };
 $('pb-undo').onclick = async () => { try { await pbSave(pbItem.price, pbItem.barcode || '', false, null, 'The waiting change was taken back.'); } catch (x) { $('pb-err').textContent = x.message; } };
 $('pb-close').onclick = () => $('pb').close();
-$('cancel-open').onclick = async () => { if (!backTo || busy) return; const b = backTo; busy = true; try { await rpc('cancel_open', { p_id: b.id }); } catch (e) { toast(e.message); } busy = false; backTo = null; product = null; goBack(b); };
+const cancelOpen = async () => { if (!backTo || busy) return; const b = backTo; busy = true; try { await rpc('cancel_open', { p_id: b.id }); } catch (e) { toast(e.message); } busy = false; backTo = null; product = null; goBack(b); };
 $('i-x').onclick = () => $('item').close(); $('item').onclick = e => { if (e.target === $('item')) $('item').close(); };
 
 // Search as you type, in the bar at the top (v77): every Odoo product is kept in this browser (rpc search_index, names and numbers only, refreshed every
