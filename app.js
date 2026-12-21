@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=102';
-import { initCats } from './cats.js?v=102';
-import { till } from './till.js?v=102';
+import { details, missing, label, barcodeKind } from './details.js?v=103';
+import { initCats } from './cats.js?v=103';
+import { till } from './till.js?v=103';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -51,7 +51,8 @@ function setPhoto(url) {
 }
 $('photo').onload = () => { $('photo').dataset.ok = '1'; show('photo', true); $('photo-msg').textContent = ''; buttons(); };
 $('photo').onerror = () => { if ($('photo').dataset.url) $('photo-msg').textContent = 'This photo will not open'; buttons(); };
-function buttons() { show('cancel-open', !!(backTo && product && backTo.id === product.id)); $('add').textContent = $('photo').dataset.url ? 'Change photo' : 'Add photo'; $('add').disabled = busy; $('recrop').hidden = !$('photo').dataset.ok; $('recrop').disabled = busy; facts(); for (const b of $('options').children) b.setAttribute('aria-pressed', b.dataset.name === $('name').value.trim()); $('approve').disabled = busy || !$('name').value.trim() || !$('photo').dataset.ok; $('needs').disabled = $('skip').disabled = busy; }
+const BACK_NAME = { home: 'Dashboard', sales: 'Sales', browse: 'Products', cats: 'Categories', quick: 'Check products', dups: 'Duplicates', skipped: 'Skipped', stock: 'Stock', archive: 'Archive', sync: 'Upload', act: 'Activity' };
+function buttons() { const cb = !!(backTo && product && backTo.id === product.id); show('cancel-bar', cb); if (cb) $('cancel-where').textContent = 'Cancel, back to ' + (BACK_NAME[backTo.tab] || 'Dashboard'); $('add').textContent = $('photo').dataset.url ? 'Change photo' : 'Add photo'; $('add').disabled = busy; $('recrop').hidden = !$('photo').dataset.ok; $('recrop').disabled = busy; facts(); for (const b of $('options').children) b.setAttribute('aria-pressed', b.dataset.name === $('name').value.trim()); $('approve').disabled = busy || !$('name').value.trim() || !$('photo').dataset.ok; $('needs').disabled = $('skip').disabled = busy; }
 
 // Shows every detail of the original name. One that is missing from the final name becomes a button that adds it back.
 function facts() {
