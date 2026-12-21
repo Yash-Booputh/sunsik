@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=83';
-import { initCats } from './cats.js?v=83';
-import { till } from './till.js?v=83';
+import { details, missing, label, barcodeKind } from './details.js?v=84';
+import { initCats } from './cats.js?v=84';
+import { till } from './till.js?v=84';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -951,7 +951,7 @@ async function home() {
     if (canMoney) { const pick = () => seg($('d-sold-shop'), [['', 'All'], ...[1, 2, 3, 4].map(i => [String(i), SHOP_NAME[i]])], soldShop ? String(soldShop) : '', k => { soldShop = k ? +k : null; pick(); soldCard($('d-sold'), $('d-sold-sub'), d.sold, soldShop); }); pick();
       soldCard($('d-sold'), $('d-sold-sub'), d.sold, soldShop); }
     const ch = (d.changes?.day === today ? d.changes.list : []).filter(c => !c.ours);
-    $('d-changes').replaceChildren(...(ch.length ? ch.map(c => { const li = c.id ? hit(el('li', null, 'go'), () => openItem(c.id)) : el('li'), t = el('span'); t.append(el('strong', c.name), el('small', c.detail + ' \u00b7 ' + c.by + ', ' + c.at.slice(11))); if (c.img) { const im = el('img'); im.src = c.img; im.alt = ''; im.loading = 'lazy'; li.classList.add('pic'); li.append(im); } li.append(t); return li; }) : [el('li', 'Nothing changed by the workers today.', 'soft')]));
+    $('d-changes').replaceChildren(...(ch.length ? ch.map(c => { const li = c.id ? hit(el('li', null, 'go'), () => openItem(c.id, c)) : el('li'), t = el('span'); t.append(el('strong', c.name), el('small', c.detail + ' \u00b7 ' + c.by + ', ' + c.at.slice(11))); if (c.img) { const im = el('img'); im.src = c.img; im.alt = ''; im.loading = 'lazy'; li.classList.add('pic'); li.append(im); } li.append(t); return li; }) : [el('li', 'Nothing changed by the workers today.', 'soft')]));
   };
   await draw(); bootDone(); feedCard();
   const [cs, yp, h] = await Promise.all([csP, ypP, hP]); if (yp) syncBadge(yp.counts);
@@ -1029,8 +1029,10 @@ $('b-q').oninput = () => { clearTimeout(browse.t); browse.t = setTimeout(browse,
 
 // The full card of one product: everything we know about it.
 let itemAsked = 0;
-async function openItem(id) {
-  const mine = ++itemAsked; let p; try { p = await rpc('product_full', { p_id: id }); } catch (e) { toast(e.message); return; } if (mine !== itemAsked) return; if (!p) { toast('This product is not in the list.'); return; }
+async function openItem(id, seen) {
+  const mine = ++itemAsked; let p; try { p = await rpc('product_full', { p_id: id }); } catch (e) { toast(e.message); return; } if (mine !== itemAsked) return;
+  if (!p && seen) return openNew(id, seen);
+  if (!p) { toast('This product is not in our list yet. New Odoo products come in with the night update at 20:00.'); return; }
   closeSearch(); const f = p.info || {}, pr = p.product || {};
   $('i-img').hidden = !p.image; $('i-none').hidden = !!p.image; p.image ? $('i-img').src = p.image : $('i-img').removeAttribute('src');
   $('i-kind').replaceChildren(kindTag(p.kind), ' ' + (KINDS[p.kind]?.[1] || ''));
@@ -1058,6 +1060,20 @@ async function openItem(id) {
   const by = Object.entries(f.by || {}).sort((a, b) => b[1].n - a[1].n);
   $('i-sales').replaceChildren(row(['Shop', 'Sold', 'Last sold'], 'head'), ...(by.length ? by.map(([s, v]) => row([s, num(v.n), dt(v.last)])) : [row(['Never sold', '', ''])]));
   $('i-hist').replaceChildren(...(p.history?.length ? p.history.map(h => { const li = el('li'); li.append(el('strong', (ACTION[h.action] || h.action.replace(/_/g, ' ')) + (h.name ? ': ' + h.name : '')), el('small', who(h.by) + ' · ' + dt(h.at) + (h.note ? ' · ' + h.note : ''))); return li; }) : [el('li', 'Nothing done to this product yet.', 'soft')]));
+  if (!$('item').open) $('item').showModal(); $('item').scrollTop = 0;
+}
+// A product a worker made in Odoo today: not in our tables until the night update (20:00), so show what the live read saw.
+function openNew(id, c) {
+  closeSearch(); const pr = /Rs ([\d,.]+)/.exec(c.detail || ''), bc = /barcode (\S+)/.exec(c.detail || '');
+  $('i-img').hidden = !c.img; $('i-none').hidden = !!c.img; c.img ? $('i-img').src = c.img : $('i-img').removeAttribute('src');
+  $('i-kind').replaceChildren(el('span', 'New in Odoo today', 'i-newtag'));
+  $('i-name').textContent = c.name; $('i-old').textContent = '';
+  $('i-price').textContent = pr ? 'Rs ' + pr[1] : ''; $('i-code').textContent = bc ? 'Barcode ' + bc[1].replace(/[\u00b7,]$/, '') : '';
+  $('i-facts').replaceChildren(...pairs([['What happened', c.detail], ['By', c.by + ', today ' + c.at.slice(11)], ['Odoo number', String(id)],
+    ['Full card', 'Comes with the night update at 20:00 today: sales, stock, categories and history will show here then.']]));
+  $('i-cats').replaceChildren(); $('i-do').hidden = true; $('i-pb').hidden = true; $('i-count').hidden = true; $('i-wait').textContent = '';
+  const row = t => { const tr = el('tr'); const td = el('td', t, 'soft'); td.colSpan = 3; tr.append(td); return tr; };
+  $('i-stock').replaceChildren(row('Stock comes with the night update.')); $('i-sales').replaceChildren(row('Sales come with the night update.')); $('i-hist').replaceChildren(el('li', 'Made in Odoo today by ' + c.by + '.', 'soft'));
   if (!$('item').open) $('item').showModal(); $('item').scrollTop = 0;
 }
 // Change price or barcode (v68): saved in public.odoo_edits by rpc set_price_barcode (the same check the Duplicates page uses), sent by Upload to Odoo.
