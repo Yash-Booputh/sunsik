@@ -11,7 +11,7 @@
 <link rel="icon" type="image/png" href="icon-48.png"><link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=86">
+<link rel="stylesheet" href="style.css?v=87">
 </head>
 <body>
 <div id="boot" class="boot" aria-live="polite"><img src="logo.jpg" alt="Sunsik Bookshop" width="180" height="180"><h1 class="boot-name">Sunsik Management System</h1><div class="boot-bar"><i></i></div><p>Opening…</p></div>
@@ -32,8 +32,8 @@
     <div class="menu">
       <button id="work-btn" type="button" aria-expanded="false" aria-controls="work-menu">To do <span id="nwork" class="badge" hidden></span></button>
       <div id="work-menu" class="menu-list" hidden>
-        <button id="tab-quick" type="button"><span>Quick check<small>24 on a page, look and approve</small></span><b id="nquick"></b></button>
-        <button id="tab-review" type="button"><span>Review<small>One product at a time</small></span><b id="left"></b></button>
+        <button id="tab-quick" type="button"><span>Check products<small>Names and photos, 24 on a page</small></span><b id="nquick"></b></button>
+        <button id="tab-review" type="button" hidden><span>Review<small>One product at a time</small></span><b id="left"></b></button>
         <button id="tab-dups" type="button"><span>Duplicates<small>Two products, one barcode</small></span><b id="ndups"></b></button>
         <button id="tab-skipped" type="button"><span>Skipped<small>Skipped by both of you</small></span><b id="nskipped"></b></button>
         <button id="go-check" type="button"><span>Shop changes<small>Problems in what the shops changed</small></span><b id="ncheck"></b></button>
@@ -151,13 +151,14 @@
   </section>
   <section id="cats" hidden></section>
   <section id="quick" hidden>
+    <div class="p-views" id="q-kinds" role="group" aria-label="Which products"><button type="button" data-qk="">All</button><button type="button" data-qk="new">New from the shops</button><button type="button" data-qk="photo">Need a photo</button><button type="button" data-qk="ready">Ready to approve</button></div>
     <div id="q-page" hidden>
-      <p class="soft" id="q-help">Look at each photo and name. Press <b>Not right</b> on any that are wrong, and they go to Review. You can also correct a name here, or add a photo: click the photo box, then Ctrl+V. <b>Edit</b> crops a photo or adds text. <b>No photo, or not sure of it?</b> Approve anyway if the name is right: it waits in Needs a photo for a shop photo.</p>
+      <p class="soft" id="q-help">Check each name and photo, correct the name if needed, then approve. To add a photo: click the photo box, then Ctrl+V. <b>Edit</b> crops a photo or adds text, <b>Open</b> shows everything about the product. <b>Later</b> leaves it for the other person. A <b>shop photo</b> is shown as it will look at the till: sharp and square. No photo? Approve anyway if the name is right.</p>
       <div id="q-list"></div>
       <div class="actions"><button id="q-ok" class="primary">Approve</button></div>
       <p id="q-err" class="error" role="alert"></p>
     </div>
-    <div id="q-empty" class="nothing" hidden><h2>Nothing to check quickly right now</h2><p id="q-wait" class="soft"></p><div class="bar center"><button id="q-again">Check again</button><button id="q-review">Go to Review</button></div></div>
+    <div id="q-empty" class="nothing" hidden><h2>Nothing to check right now</h2><p id="q-wait" class="soft"></p><div class="bar center"><button id="q-again">Check again</button></div></div>
   </section>
   <section id="dups" hidden>
     <div id="dup" hidden>
@@ -264,6 +265,6 @@
   <div class="bar"><button class="primary">Save</button><button type="button" id="pb-undo">Take back</button><button type="button" id="pb-close">Close</button></div></form>
 </dialog>
 <div id="toast" role="status" hidden><span id="toast-text"></span><button id="undo">Undo</button></div>
-<script src="app.js?v=86" type="module"></script>
+<script src="app.js?v=87" type="module"></script>
 </body>
 </html>

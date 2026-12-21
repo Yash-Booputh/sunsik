@@ -425,3 +425,6 @@ main img,dialog#item img{cursor:zoom-in}#found-list img,#copies img{cursor:point
 .linkish{min-height:32px;padding:0 6px;border:0;background:none;color:var(--accent);font-weight:600;text-decoration:underline;text-underline-offset:3px}
 @media(max-width:720px){.act-filters select{flex:1 1 30%;min-width:0}.act-i{padding:12px}.act-i>img,.act-av{width:42px;height:42px}#act-when,#act-show{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#act-when button,#act-show button{flex:none}}
 .act-new{margin-left:6px;padding:1px 8px;border-radius:999px;background:var(--accent);color:#fff;font-style:normal;font-size:12px;font-weight:600}.act-h .act-new+small{margin-left:auto}
+
+/* v87 Check products */
+#q-kinds{margin:0 0 10px}

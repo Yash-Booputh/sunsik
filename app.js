@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=86';
-import { initCats } from './cats.js?v=86';
-import { till } from './till.js?v=86';
+import { details, missing, label, barcodeKind } from './details.js?v=87';
+import { initCats } from './cats.js?v=87';
+import { till } from './till.js?v=87';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -270,7 +270,7 @@ async function decide(action, said) {
       if (now?.status === 'review' || now?.decided_by !== session.user) throw e;
     }
     toast(said, action === 'skip' ? null : id);
-    busy = false; await next();
+    busy = false; if (backCheck) { backCheck = false; tab('quick'); return; } await next();
   } catch (e) {
     busy = false; buttons();
     if (/released to someone else/.test(e.message)) { await next(); $('err').textContent = 'You were away for a while, so the last product went back in the queue. Nothing was saved for it.'; } else problem(e);
@@ -413,17 +413,17 @@ async function dupList() {
     if (!rows.length) { const li = document.createElement('li'); li.textContent = 'Nothing yet.'; $('dup-list').append(li); }
   } catch (e) { $('dup-list').textContent = e.message; }
 }
-$('dup-keep').onclick = () => decideDup('merge', 'Saved. The other copy is archived in Odoo when someone presses Upload to Odoo.'); $('dup-diff').onclick = () => decideDup('different', fromReview ? 'Saved as different products.' : 'Saved. Both go to Review for their name and photo.'); $('dup-skip').onclick = () => decideDup('skip', 'Skipped. It goes to ' + other() + '.');
+$('dup-keep').onclick = () => decideDup('merge', 'Saved. The other copy is archived in Odoo when someone presses Upload to Odoo.'); $('dup-diff').onclick = () => decideDup('different', fromReview ? 'Saved as different products.' : 'Saved. Both go to Check products for their name and photo.'); $('dup-skip').onclick = () => decideDup('skip', 'Skipped. It goes to ' + other() + '.');
 $('dup-again').onclick = () => nextDup(); $('dup-back').onclick = async () => { try { await rpc('take_back_dups'); await nextDup(); } catch (e) { $('dup-wait').textContent = e.message; } };
 $('dup-done').ontoggle = () => { if ($('dup-done').open) dupList(); };
-// Quick check: up to 24 products on one page, all locked for this person. Only the ones marked "Not right" go to Review.
-let quick = [], quickBusy = false, quickKeep = 0, quickTarget = null;
-function quickButton() { const bad = quick.filter(q => q.bad).length, ok = quick.length - bad, bare = quick.filter(q => !q.bad && !q.image).length; $('q-ok').textContent = bad === 0 ? 'All right, approve ' + ok : ok === 0 ? 'Send ' + bad + ' to Review' : 'Approve ' + ok + ', send ' + bad + ' to Review'; if (bare && ok) $('q-ok').textContent += ' (' + bare + ' without photo)'; $('q-ok').disabled = quickBusy || quick.some(q => q.adding); }
+// Check products (v87, was Quick check + Review): up to 24 products on one page, all locked for this person. "Later" leaves one for the other person; Open = the full product page (Review), then back here.
+let quick = [], quickBusy = false, quickKeep = 0, quickTarget = null, quickKind = localStorage.getItem('sunsik-qkind') || '', backCheck = false;
+function quickButton() { const bad = quick.filter(q => q.bad).length, ok = quick.length - bad, bare = quick.filter(q => !q.bad && !q.image).length; $('q-ok').textContent = bad === 0 ? 'All right, approve ' + ok : ok === 0 ? 'Leave ' + bad + ' for later' : 'Approve ' + ok + ', leave ' + bad + ' for later'; if (bare && ok) $('q-ok').textContent += ' (' + bare + ' without photo)'; $('q-ok').disabled = quickBusy || quick.some(q => q.adding); }
 function quickCard(q) {
   const card = document.createElement('article'), pic = document.createElement('button'), im = document.createElement('img'), old = document.createElement('small'), name = document.createElement('textarea'), foot = document.createElement('div'), price = document.createElement('span'), wrong = document.createElement('button'), note = document.createElement('em'), gl = document.createElement('a'), fb = document.createElement('a'), ed = document.createElement('button');
-  const mark = (on, why) => { q.bad = on; q.why = on ? why || '' : null; card.classList.toggle('bad', on); wrong.setAttribute('aria-pressed', on); wrong.textContent = on ? why || 'Goes to Review' : 'Not right'; quickButton(); };
+  const mark = (on, why) => { q.bad = on; q.why = on ? why || '' : null; card.classList.toggle('bad', on); wrong.setAttribute('aria-pressed', on); wrong.textContent = on ? why || 'Later ✓' : 'Later'; quickButton(); };
   card.className = 'q-card'; pic.className = 'q-pic'; pic.type = wrong.type = 'button'; pic.setAttribute('aria-label', 'Bigger photo'); name.rows = 2; name.maxLength = 200; name.value = q.name; name.setAttribute('aria-label', 'Final name'); foot.className = 'q-foot'; wrong.className = 'q-bad';
-  old.textContent = q.old; old.title = q.old; note.className = 'q-note'; note.textContent = note.title = q.note || ''; price.textContent = q.price == null ? '' : 'Rs ' + (+q.price).toFixed(0); name.oninput = () => { q.name = name.value; const u = encodeURIComponent(q.name || q.old); gl.href = 'https://www.google.com/search?udm=2&q=' + u; ai.href = 'https://www.google.com/search?q=' + u; fb.href = 'https://www.facebook.com/search/top?q=' + u; };
+  old.textContent = q.old + (q.fresh ? ' · new from ' + (q.by || 'the shops') : ''); old.title = q.old; note.className = 'q-note'; note.textContent = note.title = [q.worker ? 'Shop photo, made sharp for the till' : '', q.note || ''].filter(Boolean).join(' · '); price.textContent = q.price == null ? '' : 'Rs ' + (+q.price).toFixed(0); name.oninput = () => { q.name = name.value; const u = encodeURIComponent(q.name || q.old); gl.href = 'https://www.google.com/search?udm=2&q=' + u; ai.href = 'https://www.google.com/search?q=' + u; fb.href = 'https://www.facebook.com/search/top?q=' + u; };
   gl.className = 'q-g'; gl.textContent = 'Google'; gl.target = '_blank'; gl.rel = 'noopener noreferrer'; gl.href = 'https://www.google.com/search?udm=2&q=' + encodeURIComponent(q.name || q.old); gl.title = 'Google Images. Copy a photo, come back and press Ctrl+V';
   const ai = document.createElement('a'); ai.className = 'q-g'; ai.textContent = 'AI'; ai.target = '_blank'; ai.rel = 'noopener noreferrer'; ai.href = 'https://www.google.com/search?q=' + encodeURIComponent(q.name || q.old); ai.title = 'Google with its AI Overview: often finds local books. Copy the photo, come back and press Ctrl+V';
   fb.className = 'q-g'; fb.textContent = 'Facebook'; fb.target = '_blank'; fb.rel = 'noopener noreferrer'; fb.href = 'https://www.facebook.com/search/top?q=' + encodeURIComponent(q.name || q.old); fb.title = 'Local books are often only on Facebook. Copy the cover there, then click the photo box here and press Ctrl+V';
@@ -435,37 +435,47 @@ function quickCard(q) {
     catch (e) { $('q-err').textContent = e.message + ' You can also take a screenshot of it (Windows + Shift + S), click the name and press Ctrl+V.'; }
     ed.disabled = false; ed.textContent = 'Edit'; if (blob && card.isConnected) openCrop(blob, null, q, gen);
   };
+  const op = document.createElement('button'); op.type = 'button'; op.className = 'q-g q-ed'; op.textContent = 'Open'; op.title = 'Everything about this product: other names, photos, sales. Then back here';
+  op.onclick = async () => { if (quickBusy) return; try { await rpc('leave_quick'); } catch { /* the lock runs out by itself */ } quick = []; show('q-page', false); backCheck = true; openAgain(q.id); };
   q.card = card; q.mark = mark; q.pic = pic; q.im = im; im.alt = '';
+  if (q.worker && q.image) shopPreview(q, im);
   q.show = () => { pic.replaceChildren(); pic.disabled = false; if (q.adding) { pic.textContent = 'Adding...'; return; } ed.hidden = !q.image; fb.hidden = !!q.image; if (q.image) { im.src = q.image; pic.append(im); pic.title = 'Click for a bigger photo. To change it, click the name and press Ctrl+V'; } else { pic.textContent = q.err ? 'Not added: ' + q.err : quickTarget === q ? 'Now press Ctrl+V' : 'No photo yet: click, then Ctrl+V'; pic.title = ''; } card.classList.toggle('target', quickTarget === q); };
   im.onerror = () => { if (card.isConnected && q.image) mark(true, 'Photo missing'); };
   pic.onclick = () => { if (q.adding) return; if (q.image) { openZoom(q.image, q.name || ''); return; } const was = quickTarget; quickTarget = q; was?.show?.(); q.show(); };
   name.onfocus = () => { if (quickTarget !== q) { const was = quickTarget; quickTarget = q; was?.show?.(); q.show(); } };
   const aim = () => { if (quickTarget !== q) { const was = quickTarget; quickTarget = q; was?.show?.(); q.show(); } }; gl.addEventListener('click', aim); ai.addEventListener('click', aim); fb.addEventListener('click', aim);   // the card you searched for stays marked, so Ctrl+V on return goes to it
   q.show();
-  wrong.onclick = () => mark(!q.bad); foot.append(price, gl, ai, fb, ed, wrong); card.append(pic, old, note, name, foot); mark(false); return card;
+  wrong.onclick = () => mark(!q.bad); foot.append(price, gl, ai, fb, ed, op, wrong); card.append(pic, old, note, name, foot); mark(false); return card;
 }
+// A shop photo is shown as the till will get it: our till() recipe (square, white edges trimmed, sharpened).
+async function shopPreview(q, im) {
+  try { const r = await fetch(q.image, { signal: AbortSignal.timeout(20000) }); if (!r.ok) return; const bmp = await createImageBitmap(await r.blob()), cv = till(bmp, false); bmp.close();
+    const b = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', .92)); if (b && q.card.isConnected) im.src = URL.createObjectURL(b); } catch { /* the photo itself stays */ }
+}
+function quickKinds(n) { for (const b of document.querySelectorAll('#q-kinds button')) { const k = b.dataset.qk, c = n ? n[k || 'all'] : null; b.setAttribute('aria-pressed', k === quickKind); b.textContent = b.textContent.replace(/ \(\d+\)$/, '') + (c != null ? ' (' + num(c) + ')' : ''); } }
+document.querySelectorAll('#q-kinds button').forEach(b => b.onclick = async () => { if (quickBusy || b.dataset.qk === quickKind) return; quickKind = b.dataset.qk; localStorage.setItem('sunsik-qkind', quickKind); quickKinds(); await nextQuick(); });
 async function nextQuick() {
-  if (quickBusy || !session) return; $('q-err').textContent = ''; show('q-empty', false);
+  if (quickBusy || !session) return; $('q-err').textContent = ''; show('q-empty', false); quickKinds();
   try {
-    quickTarget = null; quick = await rpc('claim_quick'); quickKeep = Date.now(); show('q-page', quick.length > 0);
+    quickTarget = null; const [got, n] = await Promise.all([rpc('claim_quick', { p_kind: quickKind || null }), rpc('check_counts').catch(() => null)]); quick = got; quickKeep = Date.now(); show('q-page', quick.length > 0); quickKinds(n);
     $('q-list').replaceChildren(...quick.map(quickCard)); quickButton(); scrollTo(0, 0);
-    if (!quick.length) { $('q-wait').textContent = 'New ones appear here when they are ready.'; show('q-empty', true); }
+    if (!quick.length) { $('q-wait').textContent = quickKind && n?.all ? 'None of these left. ' + num(n.all) + ' others wait under All.' : 'New products from the shops come in every night at 8 pm.'; show('q-empty', true); }
   } catch (e) { if (session) { show('q-page', false); show('q-empty', true); $('q-wait').textContent = e.message; } }
 }
 $('q-ok').onclick = async () => {
-  if (quickBusy || !quick.length) return; const sent = quick; if (sent.some(q => !q.bad && !q.name.trim())) { $('q-err').textContent = 'One name is empty. Type a name, or press Not right.'; return; }
+  if (quickBusy || !quick.length) return; const sent = quick; if (sent.some(q => !q.bad && !q.name.trim())) { $('q-err').textContent = 'One name is empty. Type a name, or press Later.'; return; }
   quickBusy = true; quickButton(); $('q-err').textContent = '';
   try {
     const far = sent.filter(q => !q.bad && !q.mine && !ours(q.image)); let k = 0;
     if (far.length) $('q-err').textContent = 'Saving ' + far.length + (far.length === 1 ? ' photo' : ' photos') + ' in our storage...';
-    const copy = async () => { while (k < far.length) { const q = far[k++]; try { q.mine = await keepCopy(q.id, q.image); } catch { throw new Fail('The photo of "' + q.name + '" cannot be saved from its website. Paste the photo itself on that card, or press Not right.'); } } };
+    const copy = async () => { while (k < far.length) { const q = far[k++]; try { q.mine = await keepCopy(q.id, q.image); } catch { throw new Fail('The photo of "' + q.name + '" cannot be saved from its website. Paste the photo itself on that card, or press Later.'); } } };
     await Promise.all([copy(), copy(), copy()]); $('q-err').textContent = '';
     const saved = await rpc('decide_quick', { p_items: sent.map(q => ({ id: q.id, ok: !q.bad, name: q.name, ...(q.mine && !q.bad ? { image: q.mine } : {}) })) }), ok = sent.filter(q => !q.bad && saved.includes(q.id)).length, lost = sent.length - saved.length;
-    toast(ok + ' approved' + (lost ? ', ' + lost + ' were already done by someone else' : ''), saved.length ? async () => { try { await rpc('undo_quick', { p_ids: saved }); quickBusy = false; tab('quick'); } catch (e) { toast(e.message); } } : null);
+    toast(ok + ' approved' + (sent.length - ok - lost > 0 ? ', ' + (sent.length - ok - lost) + ' left for later' : '') + (lost ? ', ' + lost + ' were already done by someone else' : ''), saved.length ? async () => { try { await rpc('undo_quick', { p_ids: saved }); quickBusy = false; tab('quick'); } catch (e) { toast(e.message); } } : null);
     quickBusy = false; if (newer) { sessionStorage.setItem('sunsik-tab', 'quick'); sessionStorage.setItem('sunsik-v', newer); location.reload(); return; } await nextQuick(); refreshCounts();
   } catch (e) { quickBusy = false; quickButton(); $('q-err').textContent = e.status === 0 ? e.message + ' Press the button again, nothing is saved twice.' : e.message; }
 };
-$('q-again').onclick = nextQuick; $('q-review').onclick = () => tab('review'); $('zoom-close').onclick = () => $('zoom').close();
+$('q-again').onclick = nextQuick; $('zoom-close').onclick = () => $('zoom').close();
 // Any photo on any page: click opens it big, with Copy photo and Download (photo choices in Review and Duplicates keep their own click)
 function openZoom(url, name) { const z = $('zoom'); $('zoom-img').src = url; z.dataset.url = url; z.dataset.name = name || ''; $('zoom-msg').textContent = ''; if (!z.open) z.showModal(); }
 async function zoomBlob() { const url = $('zoom').dataset.url; try { const r = await fetch(url, { signal: AbortSignal.timeout(20000) }); if (r.ok) return await r.blob(); } catch {} return api('/functions/v1/photo', { method: 'POST', body: JSON.stringify({ url }), slow: true, blob: true }); }
@@ -728,11 +738,11 @@ const cnt = id => { const x = $(id); return x && !x.hidden ? x.textContent.trim(
 for (const b of $('bnav').querySelectorAll('button')) b.onclick = () => {
   const g = b.dataset.go;
   if (g === 'todo') return todoSheet();
-  if (g === 'more') return sheet('More', [...($('tab-sales').hidden ? [] : [['To do', 'Quick check, review, duplicates, shop changes', cnt('nwork'), () => todoSheet()]]), ...BMORE.map(([t, label, sub, n]) => [label, sub, n ? cnt(n) : '', () => tab(t)]), [$('me-name').textContent || 'Account', 'Log out of Sunsik on this phone', '', () => $('logout').click(), 'out']]);
+  if (g === 'more') return sheet('More', [...($('tab-sales').hidden ? [] : [['To do', 'Check products, duplicates, shop changes', cnt('nwork'), () => todoSheet()]]), ...BMORE.map(([t, label, sub, n]) => [label, sub, n ? cnt(n) : '', () => tab(t)]), [$('me-name').textContent || 'Account', 'Log out of Sunsik on this phone', '', () => $('logout').click(), 'out']]);
   tab(g);
 };
 function todoSheet() {
-  return sheet('To do', [['Shop changes', 'Problems in what the shops changed', cnt('ncheck'), () => { act.show = 'check'; tab('act'); }], ['Quick check', '24 on a page, look and approve', cnt('nquick'), () => tab('quick')], ['Review', 'One product at a time', cnt('left'), () => tab('review')], ['Duplicates', 'Two products, one barcode', cnt('ndups'), () => tab('dups')], ['Skipped', 'Skipped by both of you', cnt('nskipped'), () => tab('skipped')]]);
+  return sheet('To do', [['Shop changes', 'Problems in what the shops changed', cnt('ncheck'), () => { act.show = 'check'; tab('act'); }], ['Check products', 'Names and photos, 24 on a page', cnt('nquick'), () => tab('quick')], ['Duplicates', 'Two products, one barcode', cnt('ndups'), () => tab('dups')], ['Skipped', 'Skipped by both of you', cnt('nskipped'), () => tab('skipped')]]);
 }
 new MutationObserver(bnavSync).observe($('nav'), { subtree: true, attributes: true, attributeFilter: ['hidden', 'aria-current'], childList: true, characterData: true });
 
@@ -827,7 +837,7 @@ async function start() {
   if (session) { const back = sessionStorage.getItem('sunsik-tab') || sessionStorage.getItem('sunsik-at'); sessionStorage.removeItem('sunsik-tab'); tab(TABS.includes(back) ? back : 'home'); if ((TABS.includes(back) ? back : 'home') !== 'home') setTimeout(bootDone, 700); }
 }
 let lastActive = Date.now();
-function active() { lastActive = Date.now(); if (quick.length && !quickBusy && session && Date.now() - quickKeep > 120000) { quickKeep = Date.now(); rpc('claim_quick').catch(() => { quickKeep = 0; }); } if (product && !busy && session && Date.now() - lastKeep > 60000) { lastKeep = Date.now(); rpc('keep_lock', { p_id: product.id }).catch(() => { lastKeep = 0; }); } }
+function active() { lastActive = Date.now(); if (quick.length && !quickBusy && session && Date.now() - quickKeep > 120000) { quickKeep = Date.now(); rpc('claim_quick', { p_kind: quickKind || null }).catch(() => { quickKeep = 0; }); } if (product && !busy && session && Date.now() - lastKeep > 60000) { lastKeep = Date.now(); rpc('keep_lock', { p_id: product.id }).catch(() => { lastKeep = 0; }); } }
 
 $('login').onsubmit = async e => {
   e.preventDefault(); $('login-error').textContent = ''; const b = $('login').querySelector('button'); b.disabled = true;
@@ -839,7 +849,7 @@ $('approve').onclick = () => decide('approve', 'Approved'); $('needs').onclick =
 $('name').oninput = buttons; $('image').onchange = () => setPhoto($('image').value.trim()); $('again').onclick = next; $('to-dups').onclick = () => tab('dups'); $('takeback').onclick = async () => { try { await rpc('take_back_skipped'); await next(); } catch (e) { problem(e); } };
 for (const t of TABS) $('tab-' + t).onclick = () => tab(t); $('brand').onclick = () => { if (session) tab('home'); };
 $('add').onclick = () => $('file').click(); $('file').onchange = () => { openCrop($('file').files[0]); $('file').value = ''; };
-// Quick check: a pasted photo goes to the card that was clicked (or whose name is being typed).
+// Check products: a pasted photo goes to the card that was clicked (or whose name is being typed).
 async function quickPhoto(q, file, gen) {
   if (!q || q.adding || quickBusy) { if (q) toast('Wait a moment, then press Ctrl+V again.'); return; } q.err = ''; q.adding = true; q.show(); quickButton(); $('q-err').textContent = '';
   try {
@@ -858,14 +868,14 @@ addEventListener('paste', e => {
 for (const t of ['dragover', 'drop']) addEventListener(t, e => { e.preventDefault(); if (t === 'drop' && !$('review').hidden) openCrop([...e.dataTransfer.files].find(f => f.type.startsWith('image/'))); });
 for (const ev of ['pointerdown', 'keydown', 'pointermove', 'scroll']) addEventListener(ev, active, { passive: true });
 const net = () => show('offline', !navigator.onLine); addEventListener('online', net); addEventListener('offline', net); net();
-// Quick check: keep the page's products locked while this person is away on Google or Facebook (up to 30 minutes), so the other person never gets the same ones.
-setInterval(() => { if (quick.length && !quickBusy && session && Date.now() - lastActive < 1800000 && Date.now() - quickKeep > 110000) { quickKeep = Date.now(); rpc('claim_quick').catch(() => { quickKeep = 0; }); } }, 60000);
+// Check products: keep the page's products locked while this person is away on Google or Facebook (up to 30 minutes), so the other person never gets the same ones.
+setInterval(() => { if (quick.length && !quickBusy && session && Date.now() - lastActive < 1800000 && Date.now() - quickKeep > 110000) { quickKeep = Date.now(); rpc('claim_quick', { p_kind: quickKind || null }).catch(() => { quickKeep = 0; }); } }, 60000);
 setInterval(() => { if (session && !document.hidden) { if (!$('review').hidden && !$('empty').hidden && !product) next(); else refreshCounts(); } }, 30000);
 // Home, Products, search and the product card. Every Odoo product is in exactly one group (kind), so the groups always add up.
 const KINDS = {
   done: ['Done', 'Name and photo checked'],
   photo: ['Needs a photo', 'Name checked, the photo is still missing'],
-  check: ['To check', 'Waiting in Quick check or Review'],
+  check: ['To check', 'Waiting in Check products'],
   rs1: ['Rs 1, never sold', 'Waiting for your OK to archive'],
   copy: ['Duplicate copy', 'You kept another copy, so this one will be archived'],
   unused: ['Not used, no stock', 'No sale in 12 months and no stock. Still to clean, and suggested for archive'],
@@ -1042,7 +1052,7 @@ async function home() {
   await draw(); bootDone(); feedCard();
   const [cs, yp, h] = await Promise.all([csP, ypP, hP]); if (yp) syncBadge(yp.counts);
   if (h) { const k = h.kinds || {}, n = x => k[x] || 0, left = n('check') + n('unused') + n('shelf');
-    const todo = [['Shop changes that need attention', +($('ncheck').textContent || '').replace(/\D/g, '') || 0, () => { act.show = 'check'; tab('act'); }], ['Waiting to upload to Odoo', yp ? syncTotal(yp.counts) : 0, () => { yView = 'wait'; tab('sync'); }], ['Quick check', h.quick, () => tab('quick')], ['Duplicates to decide', h.dups, () => tab('dups')], ['Not cleaned yet', left - h.quick, () => openBrowse({ kind: 'check', q: '' })], ['Need a photo', n('photo'), () => openBrowse({ kind: 'photo', q: '' })],
+    const todo = [['Shop changes that need attention', +($('ncheck').textContent || '').replace(/\D/g, '') || 0, () => { act.show = 'check'; tab('act'); }], ['Waiting to upload to Odoo', yp ? syncTotal(yp.counts) : 0, () => { yView = 'wait'; tab('sync'); }], ['Products to check', h.quick, () => tab('quick')], ['Duplicates to decide', h.dups, () => tab('dups')], ['Not cleaned yet', left - h.quick, () => openBrowse({ kind: 'check', q: '' })], ['Need a photo', n('photo'), () => openBrowse({ kind: 'photo', q: '' })],
       ['Not sorted in a category', (cs?.pos?.none || 0) + (cs?.product?.none || 0), () => { cats.go('pos', 'none'); tab('cats'); }], ['Rs 1, waiting for your OK', n('rs1'), () => { aGroup = 'rs1'; tab('archive'); }]].filter(t => t[1] > 0);
     $('h-todo').replaceChildren(...(todo.length ? todo.map(([t, c, go]) => { const li = hit(el('li'), go); li.append(el('span', t), el('b', num(c))); return li; }) : [el('li', 'Nothing left to do. Well done.', 'soft')])); }
   if (canMoney) { try { const r = await salesRefresh(); if (r && !r.cached) { d = await rpc('dashboard_live'); await draw(); } } catch (e) { $('h-sub').textContent += ' \u00b7 ' + e.message; } }
