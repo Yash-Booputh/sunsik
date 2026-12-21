@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=75';
-import { initCats } from './cats.js?v=75';
-import { till } from './till.js?v=75';
+import { details, missing, label, barcodeKind } from './details.js?v=76';
+import { initCats } from './cats.js?v=76';
+import { till } from './till.js?v=76';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -703,8 +703,34 @@ function tab(which, fromBack) {
   if (!fromBack) navPush(which === 'cats' ? { tab: 'cats', ...cats.where() } : { tab: which });
   if (which === 'home') home(); else if (which === 'sales') salesPage(); else if (which === 'browse') browse(); else if (which === 'quick') nextQuick(); else if (which === 'dups') nextDup(); else if (which === 'skipped') skipped(); else if (which === 'stock') stockList(); else if (which === 'archive') archiveList(); else if (which === 'cats') cats.show(); else if (which === 'sync') syncList(); else if (!product) next();
 }
+// Phone navbar at the bottom (v76): mirrors the top nav (which pages exist, the current one, the counts); To do and More open a sheet.
+const BMORE = [['cats', 'Categories', 'Till buttons and product categories'], ['stock', 'Stock', 'Stock problems per shop'], ['archive', 'Archive', 'Archived and to archive'], ['sync', 'Upload', 'Waiting to upload to Odoo', 'nsync']];
+function bnavSync() {
+  const cur = TABS.find(t => $('tab-' + t)?.getAttribute('aria-current') === 'page');
+  for (const b of $('bnav').querySelectorAll('button')) { const g = b.dataset.go;
+    if (g === 'sales') b.hidden = $('tab-sales').hidden;
+    const on = g === cur || (g === 'todo' && WORK.includes(cur)) || (g === 'more' && BMORE.some(m => m[0] === cur)); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
+  for (const x of $('bnav').querySelectorAll('.bbadge')) { const src = $(x.dataset.of); x.hidden = !src || src.hidden || !src.textContent.trim(); x.textContent = src?.textContent || ''; }
+}
+function sheet(title, rows) {
+  $('sheet-title').textContent = title;
+  $('sheet-list').replaceChildren(...rows.map(([label, sub, count, go, cls]) => { const b = el('button', null, 'sheet-row' + (cls ? ' ' + cls : '')); b.type = 'button'; const t = el('span'); t.append(el('strong', label)); if (sub) t.append(el('small', sub)); b.append(t); if (count) b.append(el('b', count)); b.onclick = () => { closeSheet(); go(); }; return b; }));
+  $('sheet').hidden = false; document.body.classList.add('sheet-open'); $('sheet-list').querySelector('button')?.focus();
+}
+function closeSheet() { $('sheet').hidden = true; document.body.classList.remove('sheet-open'); }
+$('sheet').onclick = e => { if (e.target === $('sheet')) closeSheet(); };
+addEventListener('keydown', e => { if (e.key === 'Escape' && !$('sheet').hidden) closeSheet(); });
+const cnt = id => { const x = $(id); return x && !x.hidden ? x.textContent.trim() : ''; };
+for (const b of $('bnav').querySelectorAll('button')) b.onclick = () => {
+  const g = b.dataset.go;
+  if (g === 'todo') return sheet('To do', [['Quick check', '24 on a page, look and approve', cnt('nquick'), () => tab('quick')], ['Review', 'One product at a time', cnt('left'), () => tab('review')], ['Duplicates', 'Two products, one barcode', cnt('ndups'), () => tab('dups')], ['Skipped', 'Skipped by both of you', cnt('nskipped'), () => tab('skipped')]]);
+  if (g === 'more') return sheet('More', [...BMORE.map(([t, label, sub, n]) => [label, sub, n ? cnt(n) : '', () => tab(t)]), [$('me-name').textContent || 'Account', 'Log out of Sunsik on this phone', '', () => $('logout').click(), 'out']]);
+  tab(g);
+};
+new MutationObserver(bnavSync).observe($('nav'), { subtree: true, attributes: true, attributeFilter: ['hidden', 'aria-current'], childList: true, characterData: true });
+
 async function start() {
-  show('login', !session); show('nav', !!session); show('search', !!session); for (const t of TABS) show(t, false); quick = []; product = dup = null;
+  show('login', !session); show('nav', !!session); show('bnav', !!session); closeSheet(); show('search', !!session); for (const t of TABS) show(t, false); quick = []; product = dup = null;
   if (!session) return $('email').focus();
   try { members = Object.fromEntries((await api('/rest/v1/members?select=user_id,name')).map(m => [m.user_id, m.name])); } catch { /* names are optional */ }
   const me = members[session?.user] || 'You'; $('me-btn').textContent = me.slice(0, 1).toUpperCase(); $('me-btn').title = me; $('me-name').textContent = 'Logged in as ' + me;
@@ -867,17 +893,19 @@ function nightCard(n) {
 // "Sold today, live": every sale of today, newest first (odoo_live 'sold', filled by odoo-sales at most every 3 minutes, page asks every minute).
 // One block per sale: time, shop, cashier, total; one line per product: quantity x price = amount. New sales since the last look are marked.
 const soldSeen = new Set(); let soldShop = null, soldFirst = true;
-function soldCard(box, sub, sold, shop, limit = 20) {
+function soldCard(box, sub, sold, shop) {
   const day = sold?.data?.day, list = day === muDay() ? sold.data.list || [] : [], O = new Map();
   for (const x of list) { if (shop && x.shop !== shop) continue; const o = O.get(x.o) || O.set(x.o, { o: x.o, at: x.at, shop: x.shop, by: x.by, rs: 0, lines: [] }).get(x.o); o.rs += +x.rs; o.lines.push(x); }
   const sales = [...O.values()];
   sub.textContent = (sold?.at ? 'Read from Odoo ' + ago(sold.at) + ' · ' : '') + num(sales.length) + (sales.length === 1 ? ' sale' : ' sales') + (shop ? ' at ' + SHOP_NAME[shop] : ' in all shops') + ' today · updates every few minutes';
-  const out = sales.slice(0, limit).map(o => {
-    const row = el('div', null, 'd-fi' + (!soldFirst && !soldSeen.has(o.o) ? ' new' : '') + (o.rs < 0 ? ' refund' : '')), top = el('div', null, 'd-fh');
-    top.append(el('b', o.rs < 0 ? 'Refund ' + rs(-o.rs) : rs(o.rs)), el('span', SHOP_NAME[o.shop] + ' · ' + o.by), el('small', o.at));
-    const ul = el('ul'); for (const l of o.lines) { const li = l.id ? hit(el('li', null, 'go'), () => openItem(l.id)) : el('li'); li.append(el('span', l.name), el('small', ' · ' + (l.qty < 0 ? 'returned ' : '') + num(Math.abs(l.qty)) + ' × ' + rs(l.price) + (Math.abs(l.qty) !== 1 ? ' = ' + rs(Math.abs(l.rs)) : ''))); ul.append(li); }
-    row.append(top, ul); return row; });
-  if (sales.length > limit) { const b = el('button', 'Show more', 'd-more'); b.type = 'button'; b.onclick = () => soldCard(box, sub, sold, shop, limit + 30); out.push(b); }
+  const out = sales.map(o => {   // one receipt per sale
+    const row = el('div', null, 'sale s' + o.shop + (!soldFirst && !soldSeen.has(o.o) ? ' new' : '') + (o.rs < 0 ? ' refund' : '')), top = el('div', null, 'sale-h');
+    top.append(el('i', null, 'dot'), el('strong', SHOP_NAME[o.shop] || 'Shop'), el('span', o.by), el('time', o.at)); if (row.classList.contains('new')) top.append(el('em', 'New'));
+    const ul = el('ul', null, 'sale-l'), items = o.lines.reduce((n, l) => n + Math.abs(l.qty), 0);
+    for (const l of o.lines) { const li = l.id ? hit(el('li', null, 'go'), () => openItem(l.id)) : el('li'), n = el('span');
+      n.append(el('span', l.name, 'nm'), el('small', (l.qty < 0 ? 'Returned ' : '') + num(Math.abs(l.qty)) + ' \u00d7 ' + rs(l.price))); li.append(n, el('b', (l.rs < 0 ? '\u2212' : '') + rs(Math.abs(l.rs)))); ul.append(li); }
+    const tot = el('div', null, 'sale-t'); tot.append(el('span', o.rs < 0 ? 'Refund' : 'Total \u00b7 ' + num(items) + (items === 1 ? ' item' : ' items')), el('b', (o.rs < 0 ? '\u2212' : '') + rs(Math.abs(o.rs))));
+    row.append(top, ul, tot); return row; });
   box.replaceChildren(...(out.length ? out : [el('p', 'Nothing sold yet today.', 'soft')]));
   for (const o of sales) soldSeen.add(o.o); soldFirst = false;
 }
@@ -901,7 +929,7 @@ async function home() {
     if (canMoney) { const pick = () => seg($('d-sold-shop'), [['', 'All'], ...[1, 2, 3, 4].map(i => [String(i), SHOP_NAME[i]])], soldShop ? String(soldShop) : '', k => { soldShop = k ? +k : null; pick(); soldCard($('d-sold'), $('d-sold-sub'), d.sold, soldShop); }); pick();
       soldCard($('d-sold'), $('d-sold-sub'), d.sold, soldShop); }
     const ch = (d.changes?.day === today ? d.changes.list : []).filter(c => !c.ours);
-    $('d-changes').replaceChildren(...(ch.length ? ch.slice(0, 12).map(c => { const li = c.id ? hit(el('li', null, 'go'), () => openItem(c.id)) : el('li'), t = el('span'); t.append(el('strong', c.name), el('small', c.detail + ' \u00b7 ' + c.by + ', ' + c.at.slice(11))); li.append(t); return li; }) : [el('li', 'Nothing changed by the workers today.', 'soft')]), ...(ch.length > 12 ? [el('li', 'And ' + (ch.length - 12) + ' more.', 'soft')] : []));
+    $('d-changes').replaceChildren(...(ch.length ? ch.map(c => { const li = c.id ? hit(el('li', null, 'go'), () => openItem(c.id)) : el('li'), t = el('span'); t.append(el('strong', c.name), el('small', c.detail + ' \u00b7 ' + c.by + ', ' + c.at.slice(11))); if (c.img) { const im = el('img'); im.src = c.img; im.alt = ''; im.loading = 'lazy'; li.classList.add('pic'); li.append(im); } li.append(t); return li; }) : [el('li', 'Nothing changed by the workers today.', 'soft')]));
   };
   await draw(); feedCard();
   const [cs, yp, h] = await Promise.all([csP, ypP, hP]); if (yp) syncBadge(yp.counts);
