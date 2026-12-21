@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=90';
-import { initCats } from './cats.js?v=90';
-import { till } from './till.js?v=90';
+import { details, missing, label, barcodeKind } from './details.js?v=91';
+import { initCats } from './cats.js?v=91';
+import { till } from './till.js?v=91';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -763,18 +763,22 @@ async function activity(opts) {
   Object.assign(act, opts || {}); const mine = ++actAsked, [from, to] = actRange(act.when);
   if (!actRows.length || opts !== undefined) $('act-list').replaceChildren(...skel(6, 'div'));
   actDraw(true);
+  const load = await actLoad(mine, from, to); if (!load) return;
+  if (actSeen === null) { actSeen = localStorage.getItem(ACT_SEEN) || ''; localStorage.setItem(ACT_SEEN, muAt(new Date().toISOString())); }
+  actDraw(); refreshCounts();
+  // v91: shown at once from our tables; Odoo is read after that (at most every 3 minutes) and the page is drawn again when something came in
+  if (canMoney && to === muDay()) { const r = await salesRefresh().catch(() => null); if (r && !r.cached && mine === actAsked && await actLoad(mine, from, to)) { actDraw(); refreshCounts(); } }
+}
+async function actLoad(mine, from, to) {
   try {
-    if (canMoney && to === muDay()) await salesRefresh().catch(() => null);   // fresh shop changes (Odoo is read at most every 3 minutes)
     const [sc, us] = await Promise.all([rpc('shop_changes_list', { p_from: from, p_to: to }), rpc('team_feed', { p_before: new Date(Date.parse(addDays(to, 1) + 'T00:00:00+04:00')).toISOString(), p_limit: 200 })]);
-    if (mine !== actAsked) return;
+    if (mine !== actAsked) return false;
     const shops = sc.rows.map(c => ({ ...c, src: 'shop' }));
     const G = new Map(), ours = [];   // our own work: same person + same action within 10 minutes = one line (as on the Dashboard)
     for (const x of us.rows) { const at = muAt(x.at); if (at.slice(0, 10) < from || /^before_restart/.test(x.what)) continue; const k = x.kind === 'product' ? x.who + '|' + x.what : null, g = k && G.get(k);
       if (g && Date.parse(g.last) - Date.parse(x.at) < 600e3) { g.rows.push(x); g.last = x.at; } else { const n = { src: 'us', who: x.who, by: members[x.who] || 'Someone', what: x.what, kind: x.kind, at, last: x.at, rows: [x] }; ours.push(n); if (k) G.set(k, n); } }
-    actRows = [...shops, ...ours].sort((a, b) => b.at.localeCompare(a.at));
-  } catch (e) { if (mine === actAsked) $('act-list').replaceChildren(el('p', e.message, 'soft')); return; }
-  if (actSeen === null) { actSeen = localStorage.getItem(ACT_SEEN) || ''; localStorage.setItem(ACT_SEEN, muAt(new Date().toISOString())); }
-  actDraw(); refreshCounts();
+    actRows = [...shops, ...ours].sort((a, b) => b.at.localeCompare(a.at)); return true;
+  } catch (e) { if (mine === actAsked) $('act-list').replaceChildren(el('p', e.message, 'soft')); return false; }
 }
 function actDraw(headOnly) {
   const open = actRows.filter(needs).length;
