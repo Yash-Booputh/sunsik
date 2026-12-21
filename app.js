@@ -1,6 +1,6 @@
-import { details, missing, label, barcodeKind } from './details.js?v=85';
-import { initCats } from './cats.js?v=85';
-import { till } from './till.js?v=85';
+import { details, missing, label, barcodeKind } from './details.js?v=86';
+import { initCats } from './cats.js?v=86';
+import { till } from './till.js?v=86';
 // This key is made to be public. The database only answers people who are logged in and on the members list.
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const $ = id => document.getElementById(id), show = (id, on) => { $(id).hidden = !on; };
@@ -732,14 +732,15 @@ for (const b of $('bnav').querySelectorAll('button')) b.onclick = () => {
   tab(g);
 };
 function todoSheet() {
-  return sheet('To do', [['Shop changes', 'Check what the shops changed in Odoo', cnt('ncheck'), () => { act.show = 'check'; tab('act'); }], ['Quick check', '24 on a page, look and approve', cnt('nquick'), () => tab('quick')], ['Review', 'One product at a time', cnt('left'), () => tab('review')], ['Duplicates', 'Two products, one barcode', cnt('ndups'), () => tab('dups')], ['Skipped', 'Skipped by both of you', cnt('nskipped'), () => tab('skipped')]]);
+  return sheet('To do', [['Shop changes', 'Problems in what the shops changed', cnt('ncheck'), () => { act.show = 'check'; tab('act'); }], ['Quick check', '24 on a page, look and approve', cnt('nquick'), () => tab('quick')], ['Review', 'One product at a time', cnt('left'), () => tab('review')], ['Duplicates', 'Two products, one barcode', cnt('ndups'), () => tab('dups')], ['Skipped', 'Skipped by both of you', cnt('nskipped'), () => tab('skipped')]]);
 }
 new MutationObserver(bnavSync).observe($('nav'), { subtree: true, attributes: true, attributeFilter: ['hidden', 'aria-current'], childList: true, characterData: true });
 
 // Activity page (v85): one timeline of what happened to the products. Shops = changes the workers made in Odoo (public.shop_changes,
 // kept day by day by odoo-sales, checked here with Looks right / Not right); Us = what Yash and Tisha did on this site (rpc team_feed).
 // Made with the workers in mind: plain words, one list, filters, and each shop change carries the worker's Odoo user id (by_uid) for roles later.
-const act = { show: 'all', when: 'today', who: '', what: '', shop: '' }; let actRows = [], actAsked = 0;
+const act = { show: 'all', when: 'today', who: '', what: '', shop: '' }; let actRows = [], actAsked = 0, actSeen = null;
+const ACT_SEEN = 'sunsik-act-seen', needs = x => x.src === 'shop' && x.warn?.length && !x.checked;
 const ACT_WHEN = [['today', 'Today'], ['yesterday', 'Yesterday'], ['week', '7 days'], ['month', '30 days']];
 const ACT_WHAT = [['', 'Everything'], ['new', 'New products'], ['name', 'Names'], ['price', 'Prices'], ['barcode', 'Barcodes'], ['active', 'Archives'], ['photo', 'Photos'], ['other', 'Other']];
 const actRange = w => { const t = muDay(); return w === 'yesterday' ? [addDays(t, -1), addDays(t, -1)] : w === 'week' ? [addDays(t, -6), t] : w === 'month' ? [addDays(t, -29), t] : [t, t]; };
@@ -761,11 +762,12 @@ async function activity(opts) {
       if (g && Date.parse(g.last) - Date.parse(x.at) < 600e3) { g.rows.push(x); g.last = x.at; } else { const n = { src: 'us', who: x.who, by: members[x.who] || 'Someone', what: x.what, kind: x.kind, at, last: x.at, rows: [x] }; ours.push(n); if (k) G.set(k, n); } }
     actRows = [...shops, ...ours].sort((a, b) => b.at.localeCompare(a.at));
   } catch (e) { if (mine === actAsked) $('act-list').replaceChildren(el('p', e.message, 'soft')); return; }
+  if (actSeen === null) { actSeen = localStorage.getItem(ACT_SEEN) || ''; localStorage.setItem(ACT_SEEN, muAt(new Date().toISOString())); }
   actDraw(); refreshCounts();
 }
 function actDraw(headOnly) {
-  const open = actRows.filter(x => x.src === 'shop' && !x.checked).length;
-  seg($('act-show'), [['check', 'To check' + (open ? ' (' + open + ')' : '')], ['shop', 'At the shops'], ['us', 'By us'], ['all', 'All']], act.show, k => { act.show = k; actDraw(); });
+  const open = actRows.filter(needs).length;
+  seg($('act-show'), [['check', 'Needs attention' + (open ? ' (' + open + ')' : '')], ['shop', 'At the shops'], ['us', 'By us'], ['all', 'All']], act.show, k => { act.show = k; actDraw(); });
   seg($('act-when'), ACT_WHEN, act.when, k => activity({ when: k }));
   const opt = (box, list, cur, go) => { box.replaceChildren(...list.map(([v, t]) => { const o = el('option', t); o.value = v; o.selected = v === cur; return o; })); box.onchange = () => { go(box.value); actDraw(); }; };
   const people = [...new Set(actRows.map(x => x.by).filter(Boolean))].sort();
@@ -773,46 +775,28 @@ function actDraw(headOnly) {
   opt($('act-what'), ACT_WHAT, act.what, v => act.what = v);
   opt($('act-shop'), [['', 'Every shop'], ...[1, 2, 3, 4].map(i => [String(i), SHOP_NAME[i]])], act.shop, v => act.shop = v);
   if (headOnly) return;
-  const rows = actRows.filter(x => (act.show === 'all' || (act.show === 'check' ? x.src === 'shop' && !x.checked : x.src === act.show))
+  const rows = actRows.filter(x => (act.show === 'all' || (act.show === 'check' ? needs(x) : x.src === act.show))
     && (!act.who || x.by === act.who) && (!act.what || kindsOf(x).includes(act.what)) && (!act.shop || (x.src === 'shop' && String(x.shop) === act.shop)));
   const out = []; let day = '';
   for (const x of rows) { const d = x.at.slice(0, 10); if (d !== day) { day = d; out.push(el('h4', d === muDay() ? 'Today' : d === addDays(muDay(), -1) ? 'Yesterday' : dayName(d), 'act-day')); } out.push(x.src === 'shop' ? actShop(x) : actUs(x)); }
-  $('act-list').replaceChildren(...(out.length ? out : [el('p', act.show === 'check' ? 'Nothing to check. Every change from the shops has been looked at.' : 'Nothing here for this choice.', 'soft act-empty')]));
+  $('act-list').replaceChildren(...(out.length ? out : [el('p', act.show === 'check' ? 'Nothing needs attention. The shops\u2019 changes look fine.' : 'Nothing here for this choice.', 'soft act-empty')]));
 }
 function actHead(x, verb) {
   const top = el('div', null, 'act-h'); top.append(el('b', x.by || '?'), el('span', ' ' + verb)); const meta = [x.src === 'shop' && x.shop ? SHOP_NAME[x.shop] : x.src === 'us' ? 'on this site' : '', x.at.slice(11)].filter(Boolean).join(' \u00b7 ');
   top.append(el('small', meta)); return top;
 }
 function actShop(c) {
-  const box = el('article', null, 'act-i s-shop' + (c.warn?.length && !c.checked ? ' warn' : '') + (c.checked ? ' ' + c.checked : '')), pic = c.img ? el('img') : el('span', (c.by || '?').slice(0, 1).toUpperCase(), 'act-av');
+  const box = el('article', null, 'act-i s-shop' + (needs(c) ? ' warn' : '')), pic = c.img ? el('img') : el('span', (c.by || '?').slice(0, 1).toUpperCase(), 'act-av');
   if (c.img) { pic.src = c.img; pic.alt = ''; pic.loading = 'lazy'; } const body = el('div', null, 'act-b');
   const name = c.product_id ? hit(el('strong', c.name, 'go'), () => openItem(c.product_id, { name: c.name, detail: c.detail, by: c.by, at: c.at, img: c.img })) : el('strong', c.name);
-  body.append(actHead(c, SHOP_VERB(c)), name, el('p', c.detail, 'act-d'));
+  const head = actHead(c, SHOP_VERB(c)); if (actSeen && c.at > actSeen) head.insertBefore(el('em', 'New', 'act-new'), head.lastChild);
+  body.append(head, name, el('p', c.detail, 'act-d'));
   if (c.warn?.length) { const w = el('div', null, 'act-warn'); for (const t of c.warn) w.append(el('span', t)); body.append(w); }
-  const row = el('div', null, 'act-check');
-  if (c.checked) {
-    row.append(el('span', (c.checked === 'ok' ? '\u2713 Looks right' : '\u2717 Not right') + ' \u00b7 ' + (members[c.checked_by] || 'someone') + (c.note ? ': ' + c.note : ''), 'act-mark ' + c.checked));
-    const undo = el('button', 'Change', 'linkish'); undo.type = 'button'; undo.onclick = () => actMark(c, null); row.append(undo);
-    if (c.checked === 'wrong') row.append(actPutBack(c));
-  } else {
-    const ok = el('button', 'Looks right', 'act-ok'), bad = el('button', 'Not right', 'act-bad'); ok.type = bad.type = 'button';
-    ok.onclick = () => actMark(c, 'ok');
-    bad.onclick = () => { const f = el('form', null, 'act-note'), i = el('input'), s = el('button', 'Save', 'act-bad'); i.placeholder = 'What is wrong? (optional)'; i.setAttribute('aria-label', 'What is wrong'); s.type = 'submit';
-      f.append(i, s); f.onsubmit = e => { e.preventDefault(); actMark(c, 'wrong', i.value); }; row.replaceChildren(f); i.focus(); };
-    row.append(ok, bad);
-  }
-  if (c.note && !c.checked) row.append(el('small', c.note, 'soft'));
-  body.append(row); box.append(pic, body); return box;
-}
-// "Put back": prices and barcodes go through the usual Change price or barcode (Upload sends it). Our copy of Odoo must already have the worker's value (the night update at 20:00 takes it over).
-function actPutBack(c) {
-  const f = c.fields || {}, now = c.odoo_now || {}, span = el('span', null, 'act-put');
-  const k = f.price ? 'price' : f.barcode ? 'barcode' : null; if (!k || !c.product_id) return span;
-  const old = f[k][0], taken = k === 'price' ? Math.abs(Number(now.price) - Number(f.price[1])) < 0.01 : (now.barcode || '') === (f.barcode[1] || '');
-  if (!taken) { span.append(el('small', 'Put back is possible after the night update at 20:00.', 'soft')); return span; }
-  const b = el('button', 'Put back ' + (k === 'price' ? 'Rs ' + old : 'barcode ' + (old || 'none')), 'linkish'); b.type = 'button';
-  b.onclick = () => { openPB({ id: c.product_id, name: c.name, price: Number(now.price), barcode: now.barcode || '' }, null); if (k === 'price') $('pb-price').value = String(old); else $('pb-code').value = old || ''; };
-  span.append(b); return span;
+  if (c.warn?.length) { const row = el('div', null, 'act-check');   // a problem in the data: once sorted, someone presses Fixed (no approving of the worker's work)
+    if (c.checked) { row.append(el('span', '\u2713 Fixed \u00b7 ' + (members[c.checked_by] || 'someone'), 'act-mark ok')); const undo = el('button', 'Undo', 'linkish'); undo.type = 'button'; undo.onclick = () => actMark(c, null); row.append(undo); }
+    else { const ok = el('button', 'Fixed', 'act-ok'); ok.type = 'button'; ok.onclick = () => actMark(c, 'ok'); row.append(ok, el('small', 'Press when it is sorted', 'soft')); }
+    body.append(row); }
+  box.append(pic, body); return box;
 }
 async function actMark(c, check, note) {
   try { await rpc('shop_change_mark', { p_id: c.id, p_check: check, p_note: note || null }); Object.assign(c, { checked: check, checked_by: check ? session.user : null, note: note || (check ? null : c.note) }); actDraw(); refreshCounts(); }
@@ -1052,13 +1036,13 @@ async function home() {
     if (canMoney) { const pick = () => seg($('d-sold-shop'), [['', 'All'], ...[1, 2, 3, 4].map(i => [String(i), SHOP_NAME[i]])], soldShop ? String(soldShop) : '', k => { soldShop = k ? +k : null; pick(); soldCard($('d-sold'), $('d-sold-sub'), d.sold, soldShop); }); pick();
       soldCard($('d-sold'), $('d-sold-sub'), d.sold, soldShop); }
     const ch = (d.changes?.day === today ? d.changes.list : []).filter(c => !c.ours);
-    $('d-changes-sub').textContent = ch.length ? num(ch.length) + (ch.length === 1 ? ' change' : ' changes') + ' today' + (ch.length > 4 ? ', the newest 4 here' : '') + '. Check them in Activity.' : 'New products, names, prices, barcodes, archives and photos done in Odoo at the shops.';
+    $('d-changes-sub').textContent = ch.length ? num(ch.length) + (ch.length === 1 ? ' change' : ' changes') + ' today' + (ch.length > 4 ? ', the newest 4 here' : '') + '. All of them in Activity.' : 'New products, names, prices, barcodes, archives and photos done in Odoo at the shops.';
     $('d-changes').replaceChildren(...(ch.length ? ch.slice(0, 4).map(c => { const li = c.id ? hit(el('li', null, 'go'), () => openItem(c.id, c)) : el('li'), t = el('span'); t.append(el('strong', c.name), el('small', c.detail + ' \u00b7 ' + c.by + ', ' + c.at.slice(11))); if (c.img) { const im = el('img'); im.src = c.img; im.alt = ''; im.loading = 'lazy'; li.classList.add('pic'); li.append(im); } li.append(t); return li; }) : [el('li', 'Nothing changed by the workers today.', 'soft')]));
   };
   await draw(); bootDone(); feedCard();
   const [cs, yp, h] = await Promise.all([csP, ypP, hP]); if (yp) syncBadge(yp.counts);
   if (h) { const k = h.kinds || {}, n = x => k[x] || 0, left = n('check') + n('unused') + n('shelf');
-    const todo = [['Shop changes to check', +($('ncheck').textContent || '').replace(/\D/g, '') || 0, () => { act.show = 'check'; tab('act'); }], ['Waiting to upload to Odoo', yp ? syncTotal(yp.counts) : 0, () => { yView = 'wait'; tab('sync'); }], ['Quick check', h.quick, () => tab('quick')], ['Duplicates to decide', h.dups, () => tab('dups')], ['Not cleaned yet', left - h.quick, () => openBrowse({ kind: 'check', q: '' })], ['Need a photo', n('photo'), () => openBrowse({ kind: 'photo', q: '' })],
+    const todo = [['Shop changes that need attention', +($('ncheck').textContent || '').replace(/\D/g, '') || 0, () => { act.show = 'check'; tab('act'); }], ['Waiting to upload to Odoo', yp ? syncTotal(yp.counts) : 0, () => { yView = 'wait'; tab('sync'); }], ['Quick check', h.quick, () => tab('quick')], ['Duplicates to decide', h.dups, () => tab('dups')], ['Not cleaned yet', left - h.quick, () => openBrowse({ kind: 'check', q: '' })], ['Need a photo', n('photo'), () => openBrowse({ kind: 'photo', q: '' })],
       ['Not sorted in a category', (cs?.pos?.none || 0) + (cs?.product?.none || 0), () => { cats.go('pos', 'none'); tab('cats'); }], ['Rs 1, waiting for your OK', n('rs1'), () => { aGroup = 'rs1'; tab('archive'); }]].filter(t => t[1] > 0);
     $('h-todo').replaceChildren(...(todo.length ? todo.map(([t, c, go]) => { const li = hit(el('li'), go); li.append(el('span', t), el('b', num(c))); return li; }) : [el('li', 'Nothing left to do. Well done.', 'soft')])); }
   if (canMoney) { try { const r = await salesRefresh(); if (r && !r.cached) { d = await rpc('dashboard_live'); await draw(); } } catch (e) { $('h-sub').textContent += ' \u00b7 ' + e.message; } }
