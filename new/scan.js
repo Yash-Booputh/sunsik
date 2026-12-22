@@ -44,13 +44,20 @@ async function allowed() {
   try { return await navigator.permissions.query({ name: 'camera' }); } catch { let was = false; try { was = !!localStorage.getItem('sunsik-cam'); } catch { /* private window */ } return { state: was ? 'granted' : 'prompt' }; }
 }
 // What the person sees before the phone asks for the camera, and when the camera does not open.
-const PAGE_STEPS = IPHONE ? ['Tap the sign next to the page address.', 'Tap Website Settings, then Camera.', 'Choose Allow, then come back here.'] : PHONE ? ['Tap the small sign on the left of the page address.', 'Tap Permissions, then Camera.', 'Turn it on, then come back here.'] : ['Click the small sign on the left of the page address.', 'Turn Camera on.', 'Come back here.'];
+const SIGN = '<svg class="sign" viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="7.5" r="3"/><path d="M13 7.5h8M3 16.5h8"/><circle cx="17" cy="16.5" r="3"/></svg>';
+const PAGE_STEPS = IPHONE ? ['Tap the sign next to the page address.', 'Tap Website Settings, then Camera.', 'Choose Allow, then come back here.'] : PHONE ? [`Tap this sign ${SIGN} at the top, left of the page address.`, 'Tap Permissions, then Camera.', 'Turn it on, then come back here.'] : [`Click this sign ${SIGN} at the top, left of the page address.`, 'Turn Camera on.', 'Come back here.'];
 const PHONE_STEPS = IPHONE ? ['Open the Settings of your phone.', 'Find your browser (Safari or Chrome) and tap it.', 'Turn Camera on, then come back here.'] : ['Open the Settings of your phone.', 'Tap Apps, then Chrome, then Permissions.', 'Tap Camera and choose Allow, then come back here.'];
+// A drawing of the question, so that the person knows it when it comes.
+const QUESTION = `<div class="question" aria-hidden="true"><b>${IPHONE ? 'This website would like to use the camera' : 'This website wants to use your camera'}</b>${(IPHONE ? ['Allow', 'Don\u2019t Allow'] : ['Allow while visiting the site', 'Allow this time', PHONE ? 'Don\u2019t allow' : 'Never allow']).map((t, i) => `<span${i ? '' : ' class="on"'}>${t}</span>`).join('')}</div>`;
+const YES = IPHONE ? '\u201cAllow\u201d' : '\u201cAllow while visiting the site\u201d';
+// Chrome's own camera button: <camera> (Chrome 153 and newer), or <usermedia> (151, asks for the microphone too). It is the only thing on a page that can make the question come back after somebody refused: getUserMedia is silent then.
+const ASKER = 'HTMLCameraElement' in window ? 'camera' : 'HTMLUserMediaElement' in window ? 'usermedia' : '';
+const VIDEO = { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } };
 const ASK = {
-  first: { title: 'Allow the camera', text: 'The camera reads the barcode for you. No photo or video is kept.', steps: ['Tap the button below.', IPHONE ? 'Your phone asks a question. Tap Allow.' : `${PHONE ? 'Your phone' : 'The browser'} asks a question. Choose “Allow while visiting the site”.`, ...(PHONE && !IPHONE ? ['If it asks a second time for Chrome, choose “While using the app”.'] : [])], go: 'Turn on the camera' },
-  again: { title: 'The camera is still off', text: 'Tap the button and choose Allow. If no question comes:', steps: PHONE_STEPS, go: 'Turn on the camera' },
-  page: { title: 'The camera is blocked', text: 'It was refused before, so the phone does not ask any more. To turn it on:', steps: PAGE_STEPS, go: 'Try again' },
-  phone: { title: 'The camera is blocked', text: PHONE ? 'Your phone does not let the browser use the camera. To turn it on:' : 'This computer does not let the browser use the camera.', steps: PHONE ? PHONE_STEPS : [], go: 'Try again' },
+  first: { title: 'Allow the camera', text: `The camera reads the barcode for you. No photo or video is kept. After you tap the button, this question comes. Choose ${YES}.`, pic: QUESTION, steps: [], go: 'Turn on the camera', after: PHONE && !IPHONE ? 'If the phone asks a second time for Chrome, choose \u201cWhile using the app\u201d.' : '' },
+  again: { title: 'The camera is still off', text: 'Tap the button. When the question comes, choose Allow.', more: 'No question comes?', steps: PHONE_STEPS, go: 'Turn on the camera', chrome: true },
+  page: { title: 'The camera is blocked', text: ASKER ? 'It was refused before. Tap the button. When the question comes, choose \u201cAllow this time\u201d.' : 'It was refused before, so the browser cannot ask again by itself. To turn it on:', more: 'No question comes?', steps: PAGE_STEPS, go: 'Try again', chrome: true },
+  phone: { title: 'The camera is blocked', text: PHONE ? 'Your phone does not let the browser use the camera. To turn it on:' : 'This computer does not let the browser use the camera. Turn it on in the settings of the computer.', steps: PHONE ? PHONE_STEPS : [], go: 'Try again' },
   busy: { title: 'Oops, the camera did not open', text: 'Another app may be using it.', steps: ['Close the other apps that use the camera.', 'Tap Try again.', 'Still nothing? Type the code below.'], go: 'Try again' },
   none: { title: 'No camera here', text: 'Type the code below, or use the barcode scanner of the shop.', steps: [], go: '' },
 };
@@ -74,7 +81,7 @@ export function scanCamera(nameOf = () => '') {
       <p class="say" role="status"></p><section class="ask" hidden></section><form><input class="in" inputmode="numeric" autocomplete="off" placeholder="Or type the code" aria-label="Type the code"><button class="btn">OK</button></form>`;
     document.body.append(dlg); dlg.showModal(); dlg.querySelector('.x').focus();
     const video = dlg.querySelector('video'), frame = dlg.querySelector('.frame'), say = dlg.querySelector('.say'), light = dlg.querySelector('.light'), form = dlg.querySelector('form'), ask = dlg.querySelector('.ask');
-    let stream = null, over = false, last = '', times = 0, misses = 0, perm = null, asked = 0, opening = false, aiming = false, until = 0, n = 0, seen = '';
+    let stream = null, over = false, last = '', times = 0, misses = 0, perm = null, clicked = 0, opening = false, aiming = false, until = 0, n = 0, seen = '';
     const track = () => stream?.getVideoTracks()[0], caps = () => { try { return track()?.getCapabilities?.() || {}; } catch { return {}; } }, isLit = () => light.getAttribute('aria-pressed') === 'true';
     const tell = (text, ms) => { if (over) return; until = Date.now() + ms; if (say.textContent === text) return; say.textContent = text; say.classList.remove('new'); void say.offsetWidth; say.classList.add('new'); };
     const stop = () => { stream?.getTracks().forEach(t => t.stop()); stream = null; };
@@ -84,14 +91,23 @@ export function scanCamera(nameOf = () => '') {
     form.onsubmit = e => { e.preventDefault(); const c = clean(form.querySelector('input').value); if (!c) return; let bad = form.querySelector('.bad'); if (checkCode(c) === 'bad') { if (!bad) { bad = document.createElement('p'); bad.className = 'bad'; bad.setAttribute('role', 'alert'); form.prepend(bad); } bad.textContent = 'A barcode only has numbers and letters.'; return; } bad?.remove(); found(c); };
 
     const show = kind => {
-      if (over) return; const a = ASK[kind]; stop(); light.hidden = true; dlg.classList.add('asking'); ask.dataset.kind = kind; ask.hidden = false;
-      ask.innerHTML = `<span class="pic">${icon('cam')}</span><h2>${a.title}</h2><p>${a.text}</p>${a.steps.length ? `<ol>${a.steps.map(s => `<li>${s}</li>`).join('')}</ol>` : ''}${a.go ? `<button class="btn big pri" type="button">${a.go}</button>` : ''}`;
-      const go = ask.querySelector('button'); if (go) { go.onclick = () => { readySound(); asked++; open(); }; go.focus(); }
+      if (over) return; const a = ASK[kind], own = a.chrome && ASKER; stop(); light.hidden = true; dlg.classList.add('asking'); ask.dataset.kind = kind; ask.hidden = false;
+      const steps = a.steps.length ? `<ol>${a.steps.map(s => `<li>${s}</li>`).join('')}</ol>` : '', button = a.go && !own ? `<button class="btn big pri" type="button">${a.go}</button>` : '';
+      ask.innerHTML = `<div class="in-ask">${a.pic ? '' : `<span class="pic">${icon('cam')}</span>`}<h2 tabindex="-1">${a.title}</h2><p class="why">${a.text}</p>${a.pic || ''}${own ? `<div class="own"></div><p class="more">${a.more}</p>${steps}` : steps + button}${a.after ? `<p class="after">${a.after}</p>` : ''}</div>`;
+      if (own) ask.querySelector('.own').append(chromeButton()); const go = ask.querySelector('button.pri'); if (go) go.onclick = () => { readySound(); open(); }; (go || ask.querySelector('h2')).focus();
+    };
+    const chromeButton = () => {
+      const el = document.createElement(ASKER), why = t => { const p = ask.querySelector('.why'); if (p) p.textContent = t; }; try { el.setConstraints(ASKER === 'camera' ? VIDEO : { video: VIDEO }); } catch { /* then any camera */ }
+      el.addEventListener('click', () => { readySound(); clicked = Date.now(); });
+      el.addEventListener(ASKER === 'camera' ? 'track' : 'stream', () => { const s = ASKER === 'camera' ? el.track && new MediaStream([el.track]) : el.stream; if (!s) return; if (over || opening || stream) { s.getTracks().forEach(t => t.stop()); return; } open(s); });
+      el.addEventListener('cancel', () => { clicked = 0; why('The camera is still off. Tap the button again and choose Allow.'); });
+      el.addEventListener('error', () => { clicked = 0; if (over) return; if (/NotAllowed/.test(el.error?.name)) why('The question did not work this time. Do the steps below.'); else if (/InvalidState/.test(el.error?.name)) why('Wait one second, then tap the button again.'); else show(el.error?.name === 'NotFoundError' ? 'none' : 'busy'); });
+      return el;
     };
     // Coming back from the settings of the phone: try again without a tap.
     const back = async () => { if (document.visibilityState !== 'visible' || over || ask.hidden || !/page|phone|again/.test(ask.dataset.kind)) return; if ((await allowed()).state === 'granted') open(); };
     addEventListener('visibilitychange', back, true);
-    const getCamera = () => navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    const getCamera = () => navigator.mediaDevices.getUserMedia({ audio: false, video: VIDEO });
     const play = async () => { video.srcObject = stream; await video.play(); const c = caps(); if (c.focusMode?.includes('continuous')) await track().applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {}); light.hidden = !caps().torch; };
     light.onclick = async () => { const on = !isLit(); try { await track().applyConstraints({ advanced: [{ torch: on }] }); light.setAttribute('aria-pressed', on); until = 0; seen = ''; } catch { light.hidden = true; } };
 
@@ -113,12 +129,12 @@ export function scanCamera(nameOf = () => '') {
     const tips = () => ['Put the barcode in the box', 'Hold still, about a hand away', ...(canFocus() ? ['Not sharp? Tap the box'] : []), 'All the bars must show', 'Folded? Make it flat with your fingers', 'Torn? Type the numbers below'];
     const wrong = { dark: () => light.hidden ? 'Too dark. Go where there is more light' : isLit() ? 'Still dark. Move a little closer' : 'Too dark. Tap the light at the top', shiny: () => isLit() ? 'Too bright. Turn the light off' : 'Too shiny. Turn the product a little', blurry: () => canFocus() ? 'Blurry. Hold still or tap the box' : 'Blurry. Hold still, a little further away', two: () => 'Two barcodes. Show only one' };
 
-    async function open() {
+    async function open(given) {
       if (opening || over) return; opening = true;
       try {
         if (!navigator.mediaDevices?.getUserMedia) return show('none');
         ask.hidden = true; dlg.classList.remove('asking'); tell('Opening the camera…', 60000);
-        let s; try { s = await getCamera(); } catch (e) {
+        let s = given; if (!s) try { s = await getCamera(); } catch (e) {
           if (over) return; if (e.name === 'NotFoundError') return show('none'); if (e.name !== 'NotAllowedError') return show('busy');
           const { state } = await allowed(); return show(state === 'denied' ? 'page' : state === 'granted' || /system/i.test(e.message) ? 'phone' : 'again');
         }
@@ -152,8 +168,8 @@ export function scanCamera(nameOf = () => '') {
     }
     makeReader().then(r => { reader ||= r; }).catch(() => { /* tried again when the camera is open */ });
     (async () => {
-      perm = await allowed(); if (over) return; perm.onchange = () => { if (perm.state === 'granted' && !ask.hidden) open(); };
-      if (!navigator.mediaDevices?.getUserMedia) show('none'); else if (perm.state === 'denied') show('page'); else if (perm.state === 'prompt') show('first'); else open();
+      perm = await allowed(); if (over) return; perm.onchange = () => { if (perm.state === 'granted' && !ask.hidden) setTimeout(() => { if (!ask.hidden) open(); }, Date.now() - clicked < 60000 ? 1500 : 0); };   // allowed with Chrome's button: its picture comes by itself
+      if (!navigator.mediaDevices?.getUserMedia) show('none'); else if (perm.state === 'prompt') show('first'); else open();   // also when the browser says 'denied': trying costs nothing, and then we know which help to show
     })();
   });
 }

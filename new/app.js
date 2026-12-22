@@ -2,11 +2,11 @@
 // READ ONLY: only the functions in READ can be called. What is saved here stays in this browser (localStorage sunsik-try) and is shown on top of the real data.
 import { till } from '../till.js?v=110';
 import { COLORS } from '../cats.js?v=110';
-import { scanCamera, onUsbScan, scanTips, clean, codeKey, checkCode, beep, readySound } from './scan.js?v=3';
+import { scanCamera, onUsbScan, scanTips, clean, codeKey, checkCode, beep, readySound } from './scan.js?v=4';
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const READ = new Set(['search_index', 'search_pics', 'product_full', 'cat_tree', 'cat_products', 'cat_of', 'shop_changes_list']);
 const $ = id => document.getElementById(id), view = $('view');
-const SHOPS = { SIGTR: 'Indira Gandhi Rd', SQTRI: 'Anand Square', '9Mile': '9th Mille', '8Mile': '8th Mille' }, SHORT = { SIGTR: 'Indira', SQTRI: 'Anand', '9Mile': '9th Mille', '8Mile': '8th Mille' };
+const SHOPS = { SIGTR: 'Indira Gandhi Rd', SQTRI: 'Anand Square', '9Mile': '9th Mille', '8Mile': '8th Mille', SSSWH: 'Warehouse' }, SHORT = { SIGTR: 'Indira', SQTRI: 'Anand', '9Mile': '9th Mille', '8Mile': '8th Mille', SSSWH: 'Warehouse' };   // Odoo's own codes; SSSWH = the warehouse behind the shops
 
 /* ---------- small helpers ---------- */
 // h('div', {class:'x', onclick:f}, child, ...): text always goes in as text, never as HTML
@@ -25,6 +25,8 @@ const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; 
 const store = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
 function toast(t) { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').classList.remove('on'), 3200); }
 const photo = (url, cls = 'ph') => { const none = () => h('span', { class: cls }, icon('img')); if (!/^(https:\/\/|data:image\/)/.test(url || '')) return none(); const i = h('img', { class: cls, src: url, alt: '', loading: 'lazy' }); i.onerror = () => i.replaceWith(none()); return i; };
+// The big box for a photo when there is none.
+const noPhoto = (t = 'No photo yet') => h('span', { class: 'ph empty-ph' }, icon('img'), t), bigPhoto = url => url ? photo(url) : noPhoto();
 // Grey moving shapes in the form of what is coming.
 const bone = (w, ht, cls = '') => { const b = h('span', { class: 'bone ' + cls, 'aria-hidden': 'true' }); b.style.width = typeof w === 'number' ? w + 'px' : w; b.style.height = ht + 'px'; return b; };
 const skeleton = (n, two) => Array.from({ length: n }, (_, i) => h('div', { class: 'row' + (two ? ' two' : ''), 'aria-hidden': 'true' }, bone(two ? 52 : 60, two ? 52 : 60), h('span', {}, bone(['82%', '64%', '74%'][i % 3], 16), bone('45%', 12, 'gap')), bone(46, 16)));
@@ -132,13 +134,12 @@ history.scrollRestoration = 'manual';
 const go = to => { location.hash = to; }, swap = to => { spots.set(here, scrollY); history.replaceState(null, '', '#' + to); draw(); };
 addEventListener('scroll', () => { if (here && !drawing) spots.set(here, scrollY); }, { passive: true });
 addEventListener('hashchange', () => draw());
-// A finger that was scrolling must not open anything: a tap counts only when the page stood still and the finger did not move.
-let touch = null, lastScroll = 0;
-addEventListener('scroll', () => { lastScroll = performance.now(); }, { capture: true, passive: true });
-addEventListener('pointerdown', e => { touch = e.pointerType === 'touch' ? { x: e.clientX, y: e.clientY, rolling: performance.now() - lastScroll < 220, at: performance.now(), top: scrollY, moved: false } : null; }, { capture: true, passive: true });
-addEventListener('pointermove', e => { if (touch && Math.hypot(e.clientX - touch.x, e.clientY - touch.y) > 9) touch.moved = true; }, { capture: true, passive: true });
-addEventListener('pointercancel', () => { if (touch) touch.moved = true; }, { capture: true, passive: true });
-addEventListener('click', e => { if (!e.isTrusted || !touch || e.detail === 0) return; if (touch.rolling || touch.moved || Math.abs(scrollY - touch.top) > 3) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+// A finger that stops a rolling page must not open anything. Only that is stopped: a finger that moves a little or a page that has just been drawn is a normal tap (the phone itself already gives no click after a real scroll).
+let rolling = 0, touch = null;
+addEventListener('scroll', () => { if (!drawing) rolling = performance.now(); }, { capture: true, passive: true });
+addEventListener('scrollend', () => { rolling = 0; }, { capture: true, passive: true });
+addEventListener('pointerdown', e => { touch = e.pointerType === 'touch' ? { stop: rolling > 0 && performance.now() - rolling < 120, page: here } : null; }, { capture: true, passive: true });
+addEventListener('click', e => { if (!e.isTrusted || !touch || e.detail === 0) return; if (touch.stop || touch.page !== here) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 const NAV = [['products', 'box', 'Products'], ['cats', 'cat', 'Categories'], ['add', 'plus', 'Add'], ['stock', 'stock', 'Stock'], ['activity', 'act', 'Activity']];
 function nav(on) {
   $('nav').hidden = !on; $('nav').replaceChildren(...NAV.map(([k, i, t]) => h('button', { type: 'button', class: k === 'add' ? 'add' : null, 'aria-current': k === on ? 'page' : null, onclick: () => k === 'add' ? go('/add' + (here.startsWith('/cats/') ? '?cat=' + here.slice(6) : list.cat && here.startsWith('/products') ? '?cat=' + list.cat : '')) : k === 'products' ? (list.reset(), list.was.delete('/products'), here === '/products' ? draw() : go('/products')) : go('/' + k) }, k === 'add' ? h('span', {}, icon(i)) : icon(i), t)));
@@ -157,10 +158,11 @@ async function draw() {
     else if (part[1] === 'cats') await catsPage(+part[2] || 0, live);
     else if (part[1] === 'cat') await catForm(+part[2] || 0, args, live);
     else if (part[1] === 'stock') await stockPage(args.get('g') || 'below', live);
+    else if (part[1] === 'vat') vatPage();
     else if (part[1] === 'activity') await activityPage(live);
     else await listPage(live, args);
   } catch (e) { if (live()) { drawing = false; view.replaceChildren(oops(e, draw)); } }
-  if (live()) { scrollTo(0, spots.get(here) || 0); requestAnimationFrame(() => { if (live()) drawing = false; }); }
+  if (live()) { scrollTo(0, spots.get(here) || 0); requestAnimationFrame(() => requestAnimationFrame(() => { if (live()) { drawing = false; rolling = 0; } })); }
 }
 
 /* ---------- a window from the bottom ---------- */
@@ -212,7 +214,7 @@ const jump = () => { const b = searchBox(v => { if (!v) return; list.reset(); li
 async function listPage(live, args) {
   if (list.fresh) spots.delete(here); else if (list.was.has(here)) Object.assign(list, list.was.get(here)); if (args.get('c')) list.cat ||= +args.get('c'); list.fresh = false;
   nav('products'); const chips = h('div', { class: 'chips' }), picks = h('div', { class: 'chips' }), cats = h('div', { class: 'chips' }), count = h('p', { class: 'count' }), rows = h('div'), more = h('div');
-  let t = 0; view.replaceChildren(h('div', { class: 'head' }, h('h1', {}, 'Products')), h('div', { class: 'stick' }, searchBox(v => { list.q = v; list.n = 40; clearTimeout(t); t = setTimeout(show, 60); }, list.q)), chips, picks, cats, count, rows, more);
+  let t = 0; view.replaceChildren(h('div', { class: 'head' }, h('h1', {}, 'Products'), h('button', { type: 'button', class: 'btn', onclick: () => go('/vat') }, 'VAT ' + vatRate() + '%')), h('div', { class: 'stick' }, searchBox(v => { list.q = v; list.n = 40; clearTimeout(t); t = setTimeout(show, 60); }, list.q)), chips, picks, cats, count, rows, more);
   rows.replaceChildren(...skeleton(6)); let set = null, found = [];
   const T = getTree().catch(() => null);
   const show = () => {
@@ -262,7 +264,7 @@ async function catForm(id, args, live) {
   const name = h('input', { class: 'in', id: 'k-name', autocomplete: 'off', autocapitalize: 'words', placeholder: 'Example: Pencil Cases', value: v.name }), err = h('p', { class: 'err', role: 'alert', hidden: true }), hint = h('p', { class: 'hint', hidden: true }), tile = h('div', { class: 'tile' }), pic = h('div'), clear = h('button', { type: 'button', class: 'btn red', onclick: () => { v.image = null; paint(); } }, icon('x'), 'Remove picture');
   const dots = h('div', { class: 'dots', role: 'group', 'aria-label': 'Colour' }), where = h('button', { type: 'button', class: 'in', onclick: async () => { const c = await chooseParent(id); if (c != null) { v.parent = c; paint(); } } });
   const paint = () => {
-    pic.replaceChildren(catPic(v, 'ph')); clear.hidden = !v.image; tile.style.background = COLORS[v.color]?.[0] || '#fff'; tile.replaceChildren(v.image ? h('img', { src: v.image, alt: '' }) : '', h('span', {}, v.name || 'Name'));
+    pic.replaceChildren(v.image ? catPic(v, 'ph') : noPhoto('No picture yet')); clear.hidden = !v.image; tile.style.background = COLORS[v.color]?.[0] || '#fff'; tile.replaceChildren(v.image ? h('img', { src: v.image, alt: '' }) : '', h('span', {}, v.name || 'Name'));
     dots.replaceChildren(...COLORS.map(([c, t], i) => { const b = h('button', { type: 'button', class: 'dot', title: t, 'aria-label': t, 'aria-pressed': String(v.color === i), onclick: () => { v.color = i; paint(); } }); b.style.background = c; return b; }));
     where.replaceChildren(h('span', {}, v.parent ? tree.by.get(v.parent).path : 'Main category (on the first page)'), icon('right')); hint.hidden = v.name.length < 19; hint.textContent = 'This is long. The till button may cut it.';
   };
@@ -295,7 +297,7 @@ function chooseParent(id) {   // where a category sits: on the first page or ins
 async function stockPage(g, live) {
   nav('stock'); const box = h('div', {}, skeleton(6)); view.replaceChildren(h('div', { class: 'head' }, h('h1', {}, 'Stock')), jump(), box); if (!ready) await getAll(); if (!live()) return;
   const act = all.filter(p => !p.archived && !p.copy), G = { below: ['Below zero', act.filter(p => p.total < 0)], zero: ['Zero', act.filter(p => p.total === 0)], has: ['In stock', act.filter(p => p.total > 0)] }, rows = G[g][1].sort((a, b) => b.q12 - a.q12); let n = 40;
-  const part = () => { box.replaceChildren(h('div', { class: 'chips' }, Object.entries(G).map(([k, [l, r]]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(k === g), onclick: () => swap('/stock?g=' + k) }, l, h('b', {}, num(r.length))))), h('p', { class: 'count' }, 'All 4 shops together, best sellers first. Tap a product to count it.'), h('div', {}, rows.slice(0, n).map(p => { const r = rowOf(p); r.lastChild.replaceWith(h('b', { class: p.total < 0 ? 'low' : '' }, num(p.total))); return r; })), rows.length > n ? h('button', { type: 'button', class: 'btn big', onclick: () => { n += 40; const at = scrollY; part(); scrollTo(0, at); } }, 'Show more') : ''); fillPics(box); };
+  const part = () => { box.replaceChildren(h('div', { class: 'chips' }, Object.entries(G).map(([k, [l, r]]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(k === g), onclick: () => swap('/stock?g=' + k) }, l, h('b', {}, num(r.length))))), h('p', { class: 'count' }, 'The 4 shops and the warehouse together, best sellers first. Tap a product to count it.'), h('div', {}, rows.slice(0, n).map(p => { const r = rowOf(p); r.lastChild.replaceWith(h('b', { class: p.total < 0 ? 'low' : '' }, num(p.total))); return r; })), rows.length > n ? h('button', { type: 'button', class: 'btn big', onclick: () => { n += 40; const at = scrollY; part(); scrollTo(0, at); } }, 'Show more') : ''); fillPics(box); };
   part();
 }
 const VERB = c => c.fields?.new || c.what === 'new' ? 'added' : c.fields?.active ? (c.fields.active[1] ? 'brought back' : 'archived') : c.fields?.name ? 'renamed' : c.fields?.price ? 'changed the price of' : c.fields?.barcode ? 'changed the barcode of' : c.fields?.photo ? 'put a photo on' : 'changed';
@@ -304,10 +306,41 @@ async function activityPage(live) {
   const ours = [...mine.made.map(m => ({ id: m.id, at: m.at, t: 'Added in the trial' })), ...Object.entries(mine.ch).map(([id, c]) => ({ id: +id, at: c.at, t: 'Changed in the trial' }))].filter(x => byId.has(x.id)).sort((a, b) => b.at - a.at);
   const catsDone = mine.cats.made.length + Object.keys(mine.cats.ch).length, clear = h('button', { type: 'button', class: 'btn', onclick: async () => { if (await ask('Clear the trial?', ['Everything you saved in the trial goes away. Odoo is not touched.'], 'Clear it', 'Keep it', true)) { mine = { ch: {}, made: [], next: 1, cats: { made: [], ch: {} } }; keep(); pics.clear(); over(); if (rawTree) plant(); draw(); } } }, 'Clear the trial changes');
   const days = new Map(); for (const c of [...sc.rows].sort((a, b) => b.at.localeCompare(a.at))) { const d = c.at.slice(0, 10); (days.get(d) || days.set(d, []).get(d)).push(c); }
-  box.replaceChildren(...(ours.length || catsDone ? [h('h3', {}, 'Saved in this trial'), catsDone ? h('p', { class: 'soft small' }, one(catsDone, 'category change')) : '', ...ours.map(x => rowOf(byId.get(x.id), [], x.t)), h('div', { class: 'end' }, clear)] : []),
+  box.replaceChildren(...(ours.length || catsDone || mine.vat ? [h('h3', {}, 'Saved in this trial'), catsDone ? h('p', { class: 'soft small' }, one(catsDone, 'category change')) : '', mine.vat ? h('button', { type: 'button', class: 'catrow', onclick: () => go('/vat') }, 'VAT: ' + mine.vat.rate + '% from ' + day(mine.vat.from)) : '', ...ours.map(x => rowOf(byId.get(x.id), [], x.t)), h('div', { class: 'end' }, clear)] : []),
     ...[...days].flatMap(([d, r]) => [h('p', { class: 'count' }, d === muDay() ? 'Today' : day(d)), ...r.map(c => { const p = byId.get(c.product_id), open = !!p; return h('button', { type: 'button', class: 'row two', disabled: !open, onclick: () => go('/p/' + c.product_id) }, photo(c.img || pics.get(c.product_id)), h('span', {}, h('strong', {}, c.name), h('small', {}, c.by + ' ' + VERB(c) + ' this, ' + c.at.slice(11, 16)), c.detail && h('small', {}, c.detail)), h('b'), open ? icon('right') : ''); })]),
     days.size ? '' : h('p', { class: 'empty soft' }, 'No changes in the last 7 days.'));
 }
+
+/* ---------- the VAT rate: one number for the whole site ---------- */
+const VAT0 = 15, WITH_VAT = 2151;   // what Odoo has today, and how many active products carry it (backup of 20 Dec)
+const vatRate = () => mine.vat && (mine.vat.seen || mine.vat.from <= muDay()) ? mine.vat.rate : VAT0;
+function vatPage() {
+  nav(''); $('nav').hidden = true; const plan = mine.vat, now = vatRate(), back = () => cameFrom ? history.back() : swap('/products');
+  const top = [h('div', { class: 'top' }, h('button', { type: 'button', class: 'back', onclick: back }, icon('left'), 'Back')), h('h1', {}, 'VAT rate'), h('div', { class: 'now' }, h('b', {}, now + '%'), h('span', { class: 'soft' }, 'used now, for every product with VAT'))];
+  if (plan) {
+    const on = now === plan.rate; view.replaceChildren(...top, h('div', { class: 'note plan' }, h('h3', {}, on ? plan.rate + '% is on in the trial' : plan.rate + '% starts on ' + day(plan.from)), h('ul', {}, vatSays(plan).map(t => h('li', {}, t))),
+      h('div', { class: 'btns' }, on ? '' : h('button', { type: 'button', class: 'btn', onclick: () => { plan.seen = true; keep(); toast('The trial now uses ' + plan.rate + '%.'); draw(); } }, 'Try it now (trial only)'),
+        h('button', { type: 'button', class: 'btn red', onclick: async () => { if (await ask('Stop this change?', ['VAT stays at ' + VAT0 + '%.'], 'Stop it', 'Keep it', true)) { mine.vat = null; keep(); draw(); } } }, on ? 'Go back to ' + VAT0 + '%' : 'Stop this change'))));
+    return;
+  }
+  const v = { same: true }, rate = h('input', { class: 'in', id: 'x-rate', inputmode: 'decimal', autocomplete: 'off', placeholder: 'Example: 16' }), from = h('input', { class: 'in', id: 'x-from', type: 'date', min: muDay(-1), value: muDay(-1) }), e1 = h('p', { class: 'err', role: 'alert', hidden: true }), e2 = h('p', { class: 'err', role: 'alert', hidden: true }), picks = h('div', { role: 'radiogroup', 'aria-label': 'Prices in the shop' });
+  const read = () => { const t = rate.value.trim().replace('%', '').replace(',', '.'); return /^\d{1,2}(\.\d{1,2})?$/.test(t) ? +t : NaN; };
+  const paint = () => {
+    const n = read(), ok = n >= 0 && n <= 40, up = Math.round(395 / (1 + VAT0 / 100) * (1 + n / 100)), net = x => (395 / (1 + x / 100)).toFixed(2);
+    picks.replaceChildren(...[[true, 'Keep the same prices', ok ? 'Rs 395 stays Rs 395. The shop keeps Rs ' + net(n) + ' of it, now Rs ' + net(VAT0) + '.' : 'The customer pays the same as today.'], [false, 'Change the prices with the VAT', ok ? 'Rs 395 becomes Rs ' + up + ', to the nearest rupee. The labels in the shops must change too.' : 'Every price with VAT moves. The labels in the shops must change too.']].map(([x, t, s]) =>
+      h('button', { type: 'button', class: 'pick', role: 'radio', 'aria-checked': String(v.same === x), onclick: () => { v.same = x; paint(); } }, h('i'), h('span', {}, h('b', {}, t), h('small', {}, s)))));
+  };
+  rate.oninput = () => { e1.hidden = true; rate.classList.remove('bad'); paint(); }; from.oninput = () => { e2.hidden = true; from.classList.remove('bad'); };
+  const save = async e => {
+    e.preventDefault(); const n = read(), bad = (el, x, t) => { x.textContent = t; x.hidden = false; el.classList.add('bad'); el.focus(); };
+    if (!(n >= 0 && n <= 40)) return bad(rate, e1, 'Type the new rate, for example 16.'); if (n === VAT0) return bad(rate, e1, 'It is already ' + VAT0 + '%.'); if (!from.value || from.value < muDay(-1)) return bad(from, e2, 'Choose tomorrow or later. The tills are open today.');
+    const plan = { rate: n, from: from.value, same: v.same }; if (!await ask('VAT from ' + VAT0 + '% to ' + n + '%?', [...(Math.abs(n - VAT0) > 5 ? ['This is a big change. Is ' + n + '% right?'] : []), ...vatSays(plan)], 'Yes, change it')) return;
+    mine.vat = plan; keep(); toast('Saved in the trial. Odoo is not touched.'); draw();
+  };
+  view.replaceChildren(...top, h('form', { novalidate: true, onsubmit: save }, h('div', { class: 'f' }, h('label', { class: 'lab', for: 'x-rate' }, 'New rate'), h('div', { class: 'pct' }, rate), e1), h('div', { class: 'f' }, h('label', { class: 'lab', for: 'x-from' }, 'Starts on'), from, h('p', { class: 'hint' }, 'It changes in the night before, when the tills are closed.'), e2),
+    h('div', { class: 'f' }, h('span', { class: 'lab' }, 'Prices in the shop'), picks), h('div', { class: 'bar' }, h('button', { type: 'submit', class: 'btn big pri' }, 'Check and save')))); paint();
+}
+const vatSays = p => ['It starts on ' + day(p.from) + ', before the shops open.', 'About ' + num(WITH_VAT) + ' products have VAT. All of them change together.', p.same ? 'The customer pays the same prices as today.' : 'Their prices move with the VAT, to the nearest rupee.', 'Products without VAT stay as they are.', 'Old receipts keep the old VAT.'];
 
 /* ---------- the product page ---------- */
 const EMPTY = { info: {}, stock: {}, history: [] };
@@ -322,7 +355,7 @@ async function productPage(id, live) {
     const by = Object.entries(i.by || {}).sort((a, b) => b[1].n - a[1].n), [f1, b1] = fold(by.length ? by.map(([s, v]) => h('p', {}, h('span', {}, s.replace(/ Triolet$/, '').replace('Shrimati ', '')), h('span', {}, num(v.n) + ' sold, last ' + day(v.last)))) : [h('p', {}, h('span', {}, 'Never sold'))]);
     const [f2, b2] = fold(h('ul', {}, (f?.history?.length ? f.history : [{ action: 'Nothing changed yet', at: '' }]).slice(0, 12).map(x => h('li', {}, (x.action || '').replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()) + (x.name ? ': ' + x.name : ''), h('small', {}, day(x.at))))));
     const [f3, b3] = fold([['Added to Odoo', i.made ? day(i.made) : 'Not known'], ['Sold in all', num(i.all)], ['First sold', i.first ? day(i.first) : 'Never'], ['Odoo number', id > 0 ? String(id) : 'Comes when it is in Odoo'], ...(p.old && p.old !== p.name ? [['Name in Odoo', p.old]] : []), ...(ch.cost ? [['Cost price', price(ch.cost)]] : [])].map(([a, b]) => h('p', {}, h('span', {}, a), h('span', {}, b))));
-    const big = pics.get(id) || f?.image, pic = big ? h('button', { type: 'button', class: 'ph', 'aria-label': 'See the photo bigger', onclick: () => { const d = h('dialog', { class: 'zoom' }, h('img', { src: big, alt: p.name }), h('button', { type: 'button', class: 'btn', onclick: () => d.close() }, 'Close')); d.addEventListener('close', () => d.remove()); d.onclick = e => { if (e.target === d) d.close(); }; document.body.append(d); d.showModal(); } }, h('img', { src: big, alt: '' })) : p.image && !f ? bone(112, 112) : photo('');
+    const big = pics.get(id) || f?.image, pic = big ? h('button', { type: 'button', class: 'ph', 'aria-label': 'See the photo bigger', onclick: () => { const d = h('dialog', { class: 'zoom' }, h('img', { src: big, alt: p.name }), h('button', { type: 'button', class: 'btn', onclick: () => d.close() }, 'Close')); d.addEventListener('close', () => d.remove()); d.onclick = e => { if (e.target === d) d.close(); }; document.body.append(d); d.showModal(); } }, h('img', { src: big, alt: '' })) : p.image && !f ? bone(112, 112) : noPhoto();
     const miss = p.archived ? [] : [!p.image && h('button', { type: 'button', class: 'btn', onclick: () => edit('photo') }, icon('cam'), 'Add photo'), !p.barcode && h('button', { type: 'button', class: 'btn', onclick: () => edit('code') }, icon('scan'), 'Add barcode')].filter(Boolean);
     view.replaceChildren(h('div', { class: 'top' }, h('button', { type: 'button', class: 'back', onclick: () => cameFrom ? history.back() : swap('/products') }, icon('left'), 'Back')),
       h('div', { class: 'hero' }, pic, h('div', {}, h('h2', {}, p.name), h('p', { class: 'price' }, price(p.price)), p.barcode && h('p', { class: 'soft small' }, 'Barcode ' + p.barcode), p.archived && h('span', { class: 'tag grey' }, 'Archived: hidden from the tills'), p.copy && h('span', { class: 'tag grey' }, 'Duplicate copy'))),
@@ -380,7 +413,7 @@ async function formPage(id, args, live) {
   // photo
   const frame = h('div'), pickPhoto = async e => { const file = e.target.files[0]; e.target.value = ''; if (!file) return; say('photo'); let b; try { b = await createImageBitmap(file); } catch { say('photo', 'This file is not a photo.'); return; } v.photo = till(b).toDataURL('image/jpeg', 0.92); drawPhoto(); touch(); };
   const unpic = h('button', { type: 'button', class: 'btn red', onclick: () => { v.photo = null; drawPhoto(); touch(); } }, icon('x'), 'Remove this photo');
-  const drawPhoto = () => { frame.replaceChildren(photo(v.photo || oldPic)); unpic.hidden = !v.photo; }, file = (cap, i, t) => h('label', { class: 'btn' }, h('input', { type: 'file', accept: 'image/*', capture: cap ? 'environment' : null, onchange: pickPhoto }), icon(i), t); drawPhoto();
+  const drawPhoto = () => { frame.replaceChildren(bigPhoto(v.photo || oldPic)); unpic.hidden = !v.photo; }, file = (cap, i, t) => h('label', { class: 'btn' }, h('input', { type: 'file', accept: 'image/*', capture: cap ? 'environment' : null, onchange: pickPhoto }), icon(i), t); drawPhoto();
   const fPhoto = h('div', { class: 'f', id: 'at-photo' }, h('span', { class: 'lab' }, 'Photo'), h('div', { class: 'shot' }, frame, h('div', {}, file(true, 'cam', oldPic ? 'New photo' : 'Take a photo'), file(false, 'img', 'From gallery'), unpic)), err('photo'));
 
   // barcode
@@ -404,7 +437,7 @@ async function formPage(id, args, live) {
   let sugAt = sug;   // the suggestion shows under the box she is typing in, so nothing above moves
   capWords(name, () => { if (v.name === name.value) return; v.name = name.value; say('name'); name.classList.remove('bad'); touch(); sugAt = sug; hints(); });
   const twins = () => { const n = v.name.trim().toLowerCase(), b = bagCode(v.name); return n.length < 3 ? [] : all.filter(o => o.id !== id && !o.copy && (o.low === n || (b && b.length > 1 && bagCode(o.name) === b))).slice(0, 3); };
-  const drawVat = now => { const ok = now > 0, net = Math.round(now / 1.15 * 100) / 100; vatLine.textContent = ok && v.vat ? 'VAT is worked out for you: ' + net.toFixed(2) + ' + ' + (now - net).toFixed(2) + ' VAT = ' + price(now) + '.' : ok && v.vat === false ? 'No VAT on this one. The customer pays ' + price(now) + '.' : 'Type the price the customer pays. VAT is worked out for you.'; };
+  const drawVat = now => { const ok = now > 0, net = Math.round(now / (1 + vatRate() / 100) * 100) / 100; vatLine.textContent = ok && v.vat ? vatRate() + '% VAT is worked out for you: ' + net.toFixed(2) + ' + ' + (now - net).toFixed(2) + ' VAT = ' + price(now) + '.' : ok && v.vat === false ? 'No VAT on this one. The customer pays ' + price(now) + '.' : 'Type the price the customer pays. VAT is worked out for you.'; };
   const hints = () => {
     const now = money(pr.value); wasTxt.textContent = !isNew && Math.abs(now - was.price) > 0.02 ? 'was ' + price(was.price) : '';
     const byPrice = !isNew && newPriceName(v.name, was.price, now), t = byPrice || (v.name.trim().length > 2 && v.name !== okName && (isNew || v.name !== was.name) ? tidy(v.name, now) : null);
@@ -416,18 +449,18 @@ async function formPage(id, args, live) {
   // category and VAT
   const noCat = h('button', { type: 'button', class: 'btn', 'aria-label': 'Clear the category', onclick: () => { v.cat = 0; if (!vatHand) v.vat = null; touch(); drawCat(); } }, icon('x'));
   const catBtn = h('button', { type: 'button', class: 'in', 'aria-label': 'Choose the category', onclick: async () => { const c = await chooseCat({ start: v.cat || +args.get('cat') || 0 }); if (!c) return; v.cat = c; catBtn.classList.remove('bad'); say('cat'); if (!vatHand) v.vat = guessVat(tree.by.get(c)); touch(); drawCat(); } });
-  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'VAT 15%' }), vatHint = h('p', { class: 'hint' });
+  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'VAT ' + vatRate() + '%' }), vatHint = h('p', { class: 'hint' });
   const drawCat = () => {
     const n = tree.by.get(v.cat); noCat.hidden = !n; drawVat(money(pr.value)); catBtn.replaceChildren(n ? h('span', {}, n.path) : h('span', { class: 'none' }, 'Choose'), icon('right'));
     seg.replaceChildren(...[[false, 'No'], [true, 'Yes']].map(([x, t]) => h('button', { type: 'button', 'aria-pressed': String(v.vat === x), onclick: () => { v.vat = x; vatHand = true; say('vat'); touch(); drawCat(); } }, t)));
     const g = guessVat(n); vatHint.textContent = !isNew && v.vat == null ? 'The real version shows what Odoo has now.' : n && g != null ? n.top + (g ? ': usually with VAT.' : ': usually no VAT.') + ' Tap to change it.' : 'You choose Yes or No, the site does the calculation.';
   };
   if (isNew && v.cat && !vatHand) v.vat = guessVat(tree.by.get(v.cat));
-  const fCat = h('div', { class: 'f' }, h('span', { class: 'lab' }, 'Category'), h('div', { class: 'pair' }, catBtn, noCat), err('cat')), fVat = h('div', { class: 'f' }, h('span', { class: 'lab' }, 'VAT 15%'), seg, vatHint, err('vat'));
+  const fCat = h('div', { class: 'f' }, h('span', { class: 'lab' }, 'Category'), h('div', { class: 'pair' }, catBtn, noCat), err('cat')), fVat = h('div', { class: 'f' }, h('div', { class: 'lab two' }, h('span', {}, 'VAT ' + vatRate() + '%'), h('button', { type: 'button', onclick: () => go('/vat') }, 'Change the rate')), seg, vatHint, err('vat'));
 
   // quantity and cost
-  const fQty = h('div', { class: 'f', id: 'at-qty' }, h('span', { class: 'lab' }, 'Quantity ', h('i', {}, isNew ? 'optional' : 'fill in only the shops you counted')), h('div', { class: 'card flat' }, h('div', { class: 'q h' }, h('span', {}, 'Shop'), h('span', {}, isNew ? '' : 'In Odoo'), h('span', {}, isNew ? 'Quantity' : 'Counted')),
-    Object.entries(SHOPS).map(([k, t]) => h('div', { class: 'q' }, h('span', {}, t), h('span', { class: stock[k] < 0 ? 'low' : '' }, isNew ? '' : num(stock[k] || 0)), h('input', { class: 'in', inputmode: 'numeric', autocomplete: 'off', 'aria-label': 'Quantity in ' + t, value: v.qty[k] ?? '', oninput: e => { const x = e.target.value.trim(); if (x) v.qty[k] = x; else delete v.qty[k]; e.target.classList.toggle('bad', !!x && !/^\d{1,5}$/.test(x)); say('qty'); touch(); } })))), err('qty'));
+  const fQty = h('div', { class: 'f', id: 'at-qty' }, h('span', { class: 'lab' }, 'Quantity ', h('i', {}, isNew ? 'optional' : 'fill in only the places you counted')), h('div', { class: 'card flat' }, h('div', { class: 'q h' }, h('span', {}, 'Place'), h('span', {}, isNew ? '' : 'In Odoo'), h('span', {}, isNew ? 'Quantity' : 'Counted')),
+    Object.entries(SHOPS).map(([k, t]) => h('div', { class: 'q' }, h('span', {}, t), h('span', { class: stock[k] < 0 ? 'low' : '' }, isNew ? '' : num(stock[k] || 0)), h('input', { class: 'in', inputmode: 'numeric', autocomplete: 'off', 'aria-label': 'Quantity: ' + t, value: v.qty[k] ?? '', oninput: e => { const x = e.target.value.trim(); if (x) v.qty[k] = x; else delete v.qty[k]; e.target.classList.toggle('bad', !!x && !/^\d{1,5}$/.test(x)); say('qty'); touch(); } })))), err('qty'));
   const cost = h('input', { class: 'in', id: 'x-cost', inputmode: 'decimal', autocomplete: 'off', value: v.cost, oninput: () => { v.cost = cost.value; say('cost'); touch(); } }), fCost = h('div', { class: 'f' }, h('label', { class: 'lab', for: 'x-cost' }, 'Cost price ', h('i', {}, 'optional')), h('div', { class: 'rs' }, cost), err('cost'));
   const leave = () => cameFrom ? history.back() : swap(isNew ? '/products' : '/p/' + id);
   const end = isNew ? '' : h('div', { class: 'end wide' }, h('button', { type: 'button', class: 'btn red', onclick: async () => { if (!await ask('Archive ' + p.name + '?', ['The tills will not show it any more. Nothing is deleted, and you can bring it back.'], 'Archive it', 'Keep it', true)) return; store('sunsik-draft', null); note(id, { archived: true }, ['Hide it from the tills (archive)']); done(id); } }, 'Archive this product'), h('p', { class: 'hint' }, 'Hides it from the tills. You can bring it back.'));
@@ -449,8 +482,8 @@ async function formPage(id, args, live) {
     try { await rpc('search_pics', { p_ids: [] }); }   // the trial only asks: is there internet? The real Save writes to Odoo and reads it back.
     catch (x) { $('toast').classList.remove('on'); bad.replaceChildren(h('b', {}, 'Oops, not saved yet.'), ' What you typed is kept on this phone.', h('ul', {}, why(x)[1].filter(t => !/opens by itself/.test(t)).map(t => h('li', {}, t))), x.status > 0 ? errCode(x) : ''); bad.hidden = false; busy = false; saveBtn.disabled = false; saveBtn.textContent = 'Try again'; return; }
     const qty = Object.fromEntries(Object.entries(v.qty).map(([k, x]) => [k, +x])), node = tree.by.get(v.cat), says = [];
-    if (isNew || n !== was.name) says.push('Name: ' + n); if (isNew || Math.abs(now - was.price) > 0.02) says.push('Price: ' + (isNew ? '' : price(was.price) + ' \u2192 ') + price(now) + (v.vat ? ' (' + (now / 1.15).toFixed(2) + ' + 15% VAT)' : ''));
-    if (v.barcode !== was.barcode) says.push('Barcode: ' + (v.barcode || 'taken off')); if (!v.cat && was.cat) says.push('Category: taken off'); if (node && v.cat !== was.cat) says.push('Category: ' + node.path); if (v.vat != null && v.vat !== (ch.vat ?? null)) says.push('VAT: ' + (v.vat ? '15%' : 'none')); if (v.photo) says.push('Photo: sharp, in our format');
+    if (isNew || n !== was.name) says.push('Name: ' + n); if (isNew || Math.abs(now - was.price) > 0.02) says.push('Price: ' + (isNew ? '' : price(was.price) + ' \u2192 ') + price(now) + (v.vat ? ' (' + (now / (1 + vatRate() / 100)).toFixed(2) + ' + ' + vatRate() + '% VAT)' : ''));
+    if (v.barcode !== was.barcode) says.push('Barcode: ' + (v.barcode || 'taken off')); if (!v.cat && was.cat) says.push('Category: taken off'); if (node && v.cat !== was.cat) says.push('Category: ' + node.path); if (v.vat != null && v.vat !== (ch.vat ?? null)) says.push('VAT: ' + (v.vat ? vatRate() + '%' : 'none')); if (v.photo) says.push('Photo: sharp, in our format');
     for (const [k, x] of Object.entries(qty)) says.push('Stock ' + SHOPS[k] + ': ' + (isNew ? '' : num(stock[k] || 0) + ' \u2192 ') + num(x)); if (c > 0 && c !== ch.cost) says.push('Cost price: ' + price(c));
     if (!says.length) { store('sunsik-draft', null); toast('Nothing was changed.'); leave(); return; }
     const all4 = { ...(ch.qty || {}), ...qty }, change = { name: n, price: now, barcode: v.barcode, ...(v.cat && { cat: v.cat, catWas: ch.catWas ?? (isNew ? 0 : was.cat) }), ...(v.vat != null && { vat: v.vat }), ...(v.photo && { photo: v.photo }), ...(c > 0 && { cost: c }), ...(Object.keys(all4).length && { qty: all4, qtyWas: { ...Object.fromEntries(Object.keys(all4).map(k => [k, L?.f.stock?.[k] || 0])) } }) };
