@@ -1,7 +1,8 @@
 // Trial of the new Products pages (22 Dec 2026): list + search + scan, product page, one form for Edit and Add.
 // READ ONLY: only the functions in READ can be called. What is saved here stays in this browser (localStorage sunsik-try) and is shown on top of the real data.
 import { till } from '../till.js?v=110';
-import { scanCamera, onUsbScan, clean, codeKey, checkCode, beep, readySound } from './scan.js?v=1';
+import { COLORS } from '../cats.js?v=110';
+import { scanCamera, onUsbScan, scanTips, clean, codeKey, checkCode, beep, readySound } from './scan.js?v=2';
 const URL_ = 'https://eslhfandovtvvugltujn.supabase.co', KEY = 'sb_publishable_po-vEhyYJqYv3h8Oa-SMSg_XpKTcnlZ';
 const READ = new Set(['search_index', 'search_pics', 'product_full', 'cat_tree', 'cat_products', 'cat_of', 'shop_changes_list']);
 const $ = id => document.getElementById(id), view = $('view');
@@ -24,15 +25,19 @@ const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; 
 const store = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
 function toast(t) { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => $('toast').classList.remove('on'), 3200); }
 const photo = (url, cls = 'ph') => { const none = () => h('span', { class: cls }, icon('img')); if (!/^(https:\/\/|data:image\/)/.test(url || '')) return none(); const i = h('img', { class: cls, src: url, alt: '', loading: 'lazy' }); i.onerror = () => i.replaceWith(none()); return i; };
-const skeleton = n => Array.from({ length: n }, () => h('div', { class: 'bone' }));
+// Grey moving shapes in the form of what is coming.
+const bone = (w, ht, cls = '') => { const b = h('span', { class: 'bone ' + cls, 'aria-hidden': 'true' }); b.style.width = typeof w === 'number' ? w + 'px' : w; b.style.height = ht + 'px'; return b; };
+const skeleton = (n, two) => Array.from({ length: n }, (_, i) => h('div', { class: 'row' + (two ? ' two' : ''), 'aria-hidden': 'true' }, bone(two ? 52 : 60, two ? 52 : 60), h('span', {}, bone(['82%', '64%', '74%'][i % 3], 16), bone('45%', 12, 'gap')), bone(46, 16)));
+const skelProduct = () => [h('div', { class: 'top' }, bone(70, 18)), h('div', { class: 'hero' }, bone(112, 112), h('div', {}, bone('85%', 22), bone('45%', 26, 'gap'))), h('div', { class: 'card pad' }, [1, 2, 3, 4].map(() => h('div', { class: 'bones' }, bone('40%', 16), bone(50, 16))))];
+const skelForm = () => [h('div', { class: 'top' }, bone(70, 18)), bone('55%', 28), ...[1, 2, 3, 4, 5].map(() => h('div', { class: 'f' }, bone('30%', 14), bone('100%', 50, 'gap')))];
 
 /* ---------- login (the same login as the main site) and reading ---------- */
 let session = load('sunsik', null), refreshing = null;
 class Fail extends Error { constructor(m, s) { super(m); this.status = s; } }
 async function send(path, body, auth = true) {
-  let r; try { r = await fetch(URL_ + path, { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(20000), headers: { apikey: KEY, 'Content-Type': 'application/json', ...(auth ? { Authorization: 'Bearer ' + session.access_token } : {}) } }); } catch { throw new Fail('No internet.', 0); }
+  let r; try { r = await fetch(URL_ + path, { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(20000), headers: { apikey: KEY, 'Content-Type': 'application/json', ...(auth ? { Authorization: 'Bearer ' + session.access_token } : {}) } }); } catch (e) { throw new Fail(e?.name === 'TimeoutError' ? 'slow' : 'offline', e?.name === 'TimeoutError' ? -1 : 0); }
   const t = await r.text(); let b = null; try { b = t ? JSON.parse(t) : null; } catch { /* not JSON */ }
-  if (!r.ok) throw new Fail(b?.message || b?.msg || 'Something went wrong (' + r.status + '). Try again.', r.status); return b;
+  if (!r.ok) throw Object.assign(new Fail(b?.message || b?.msg || 'Error ' + r.status, r.status), { from: path.split('/').pop().split('?')[0] }); return b;
 }
 async function renew() {
   const work = async () => {
@@ -43,15 +48,31 @@ async function renew() {
   return refreshing ??= (navigator.locks ? navigator.locks.request('sunsik-login', work) : work()).finally(() => { refreshing = null; });
 }
 async function rpc(name, args = {}) {
-  if (!READ.has(name)) throw new Fail('The trial page only reads.', 0);
+  if (!READ.has(name)) throw new Fail('The trial page only reads.', 1);
   if (!session) throw new Fail('Please log in again.', 401); if (session.expires_at - Date.now() < 60000) await renew();
   try { return await send('/rest/v1/rpc/' + name, args); } catch (e) { if (e.status !== 401) throw e; await renew(); return send('/rest/v1/rpc/' + name, args); }
 }
+// What went wrong, in plain words, with the steps that really help.
+const why = e => e.status === 0 ? ['Oops, no internet', ['Check that Wi-Fi or mobile data is on.', 'If it is on, turn it off and on again.', 'This page opens by itself when the internet is back.']]
+  : e.status === -1 ? ['Oops, the internet is very slow', ['Move closer to the Wi-Fi, or change to mobile data.', 'Then press Try again.']]
+  : e.status === 404 ? ['Oops, this is not here', [e.message, 'Go back and search for it by name or barcode.']]
+  : e.status === 401 || e.status === 403 ? ['Please log in again', ['Open the main site and log in.', 'Then come back to this page.']]
+  : ['Oops, something went wrong', ['Wait one minute, then press Try again.', 'If it happens again, take a screenshot of this page and send it to Yash.']];
+const errCode = e => [e.status > 0 ? 'Error ' + e.status : '', e.from, e.status > 0 && e.status !== 404 ? e.message : '', new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Indian/Mauritius' })].filter(Boolean).join(', ');
+let retryOnline = null;
+function oops(e, retry) {
+  const [title, steps] = why(e); if (e.status === 0) retryOnline = retry;
+  return h('div', { class: 'oops', role: 'alert' }, h('h2', {}, title), h('ol', {}, steps.map(t => h('li', {}, t))), e.status === 401 || e.status === 403 ? h('a', { class: 'btn pri', href: '../' }, 'Open the main site') : h('button', { class: 'btn pri', type: 'button', onclick: retry }, 'Try again'), e.status > 0 && h('p', { class: 'soft small' }, errCode(e)));
+}
+const netBar = () => { $('net').hidden = navigator.onLine !== false; };
+addEventListener('offline', netBar); addEventListener('online', () => { netBar(); toast('The internet is back.'); const f = retryOnline; retryOnline = null; f?.(); });
+for (const ev of ['error', 'unhandledrejection']) addEventListener(ev, e => { const x = e.reason || e.error; if (x) toast(x.status === 0 ? 'Oops, no internet. Try again in a moment.' : 'Oops, something went wrong. Close this page and open it again.'); });
 
 /* ---------- the products: one list in this browser, used by the search, the lists and the scanner ---------- */
 let all = [], byId = new Map(), byCode = new Map(), loading = null, ready = false;
 const pics = new Map();
 let mine = load('sunsik-try', { ch: {}, made: [], next: 1 });   // what was saved in the trial
+mine.cats ||= { made: [], ch: {} };
 const keep = () => { if (!store('sunsik-try', mine)) { for (const c of Object.values(mine.ch)) delete c.photo; for (const m of mine.made) delete m.photo; store('sunsik-try', mine); } };
 function build(rows) {
   all = rows.map(([id, name, old, barcode, pr, total, q12, image, kind]) => ({ id, name, old, barcode: clean(barcode), price: pr == null ? null : +pr, total: total || 0, q12: q12 || 0, image: !!image, archived: kind === 'archived', copy: kind === 'copy' }));
@@ -78,20 +99,32 @@ async function getPics(ids) {
   const want = ids.filter(id => !pics.has(id) && byId.get(id)?.image).slice(0, 60); if (!want.length) return;
   want.forEach(id => pics.set(id, null)); try { const r = await rpc('search_pics', { p_ids: want }); want.forEach(id => pics.set(id, r[id] || null)); } catch { want.forEach(id => pics.delete(id)); }
 }
-let tree = null; const catIds = new Map();
-async function getTree() {
-  if (tree) return tree; const r = await rpc('cat_tree', { p_kind: 'pos' }), by = new Map(r.nodes.map(n => [n.id, { ...n, kids: [] }]));
+let tree = null, rawTree = null; const catIds = new Map();
+async function getTree() { if (!rawTree) rawTree = (await rpc('cat_tree', { p_kind: 'pos' })).nodes; return tree || plant(); }
+function plant() {   // our categories: what the database has + what was changed in the trial
+  const nodes = [...rawTree.map(n => ({ ...n, ...(mine.cats.ch[n.id] || {}) })).filter(n => !n.gone), ...mine.cats.made.map(n => ({ ...n, n: 0 }))], by = new Map(nodes.map(n => [n.id, { ...n, kids: [] }]));
+  for (const c of [...Object.values(mine.ch), ...mine.made]) if (c.cat) { if (by.has(c.cat)) by.get(c.cat).n = (by.get(c.cat).n || 0) + 1; if (c.catWas && by.has(c.catWas)) by.get(c.catWas).n--; }
   for (const n of by.values()) if (n.parent && by.has(n.parent)) by.get(n.parent).kids.push(n);
-  const sum = n => n.sum = (n.n || 0) + n.kids.reduce((t, k) => t + sum(k), 0), path = (n, up) => { n.path = up ? up + ' \u203a ' + n.name : n.name; n.top = up ? up.split(' \u203a ')[0] : n.name; n.kids.forEach(k => path(k, n.path)); };
-  const tops = [...by.values()].filter(n => !n.parent || !by.has(n.parent)); tops.forEach(n => { sum(n); path(n, ''); });
+  const sum = n => n.sum = Math.max(0, n.n || 0) + n.kids.reduce((t, k) => t + sum(k), 0), path = (n, up, d) => { n.path = up ? up + ' \u203a ' + n.name : n.name; n.top = up ? up.split(' \u203a ')[0] : n.name; n.depth = d; n.kids.forEach(k => path(k, n.path, d + 1)); };
+  const tops = [...by.values()].filter(n => !n.parent || !by.has(n.parent)); tops.forEach(n => { sum(n); path(n, '', 1); });
   return tree = { by, tops };
 }
-async function inCat(id) {   // the products of a category and everything under it, 200 at a time
+const under = (id, top) => { for (let n = tree.by.get(id); n; n = tree.by.get(n.parent)) if (n.id === top) return true; return false; };
+async function readIds(id) {   // the products the database has in a category and everything under it, 200 at a time
   if (catIds.has(id)) return catIds.get(id); const out = new Set(); let n = 1;
   for (let from = 0; from < n; from += 200) { const r = await rpc('cat_products', { p_kind: 'pos', p_mode: 'in', p_node: id, p_sub: true, p_from: from, p_limit: 200 }); n = r.count; r.rows.forEach(x => out.add(x.id)); if (!r.rows.length) break; }
   catIds.set(id, out); return out;
 }
+async function inCat(id) {   // the same, when categories were moved in the trial
+  const up = new Map(rawTree.map(n => [n.id, n.parent])), inside = new Set(rawTree.map(n => n.id).filter(x => under(x, id))), out = new Set();
+  for (const x of inside) if (!inside.has(up.get(x))) (await readIds(x)).forEach(i => out.add(i));
+  for (const x of up.keys()) if (!inside.has(x) && inside.has(up.get(x))) (await readIds(x)).forEach(i => out.delete(i)); return out;
+}
 const catChange = id => (id < 0 ? mine.made.find(m => m.id === id) : mine.ch[id])?.cat;
+const ofCat = (set, id) => all.filter(p => { const c = catChange(p.id); return c ? under(c, id) : set.has(p.id); });
+const bySold = (a, b) => (b.isNew || 0) - (a.isNew || 0) || b.q12 - a.q12 || b.id - a.id;
+// The picture of a category on its till colour.
+const catPic = (n, cls = 'ph') => { const x = photo(n.image, cls + ' cat'); x.style.background = COLORS[n.color]?.[0] || '#fff'; return x; };
 
 /* ---------- moving between pages (the Back button of the phone works everywhere, and goes back to the same place in the list) ---------- */
 const spots = new Map(); let here = '', cameFrom = '', drawNo = 0, drawing = false;
@@ -99,6 +132,13 @@ history.scrollRestoration = 'manual';
 const go = to => { location.hash = to; }, swap = to => { spots.set(here, scrollY); history.replaceState(null, '', '#' + to); draw(); };
 addEventListener('scroll', () => { if (here && !drawing) spots.set(here, scrollY); }, { passive: true });
 addEventListener('hashchange', () => draw());
+// A finger that was scrolling must not open anything: a tap counts only when the page stood still and the finger did not move.
+let touch = null, lastScroll = 0;
+addEventListener('scroll', () => { lastScroll = performance.now(); }, { capture: true, passive: true });
+addEventListener('pointerdown', e => { touch = e.pointerType === 'touch' ? { x: e.clientX, y: e.clientY, rolling: performance.now() - lastScroll < 220, at: performance.now(), top: scrollY, moved: false } : null; }, { capture: true, passive: true });
+addEventListener('pointermove', e => { if (touch && Math.hypot(e.clientX - touch.x, e.clientY - touch.y) > 9) touch.moved = true; }, { capture: true, passive: true });
+addEventListener('pointercancel', () => { if (touch) touch.moved = true; }, { capture: true, passive: true });
+addEventListener('click', e => { if (!e.isTrusted || !touch || e.detail === 0) return; if (touch.rolling || touch.moved || Math.abs(scrollY - touch.top) > 3) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 const NAV = [['products', 'box', 'Products'], ['cats', 'cat', 'Categories'], ['add', 'plus', 'Add'], ['stock', 'stock', 'Stock'], ['activity', 'act', 'Activity']];
 function nav(on) {
   $('nav').hidden = !on; $('nav').replaceChildren(...NAV.map(([k, i, t]) => h('button', { type: 'button', class: k === 'add' ? 'add' : null, 'aria-current': k === on ? 'page' : null, onclick: () => k === 'add' ? go('/add' + (here.startsWith('/cats/') ? '?cat=' + here.slice(6) : list.cat && here.startsWith('/products') ? '?cat=' + list.cat : '')) : k === 'products' ? (list.reset(), list.was.delete('/products'), here === '/products' ? draw() : go('/products')) : go('/' + k) }, k === 'add' ? h('span', {}, icon(i)) : icon(i), t)));
@@ -107,7 +147,7 @@ async function draw() {
   const no = ++drawNo, route = location.hash.slice(1) || '/products', [path, qs] = route.split('?'), part = path.split('/'), args = new URLSearchParams(qs || '');
   document.querySelectorAll('dialog[open]').forEach(d => { if (!d.classList.contains('scan')) { d.close(); d.remove(); } });
   if (here.startsWith('/products')) list.keep();
-  cameFrom = here === route ? cameFrom : here; here = route; form = null; drawing = true;
+  cameFrom = here === route ? cameFrom : here; here = route; form = null; drawing = true; retryOnline = null;
   if (!session) { nav(''); $('nav').hidden = true; view.replaceChildren(h('div', { class: 'empty' }, h('h1', {}, 'Log in first'), h('p', { class: 'soft' }, 'Log in on the main site, then come back to this page.'), h('a', { class: 'btn pri', href: '../' }, 'Open the main site'))); return; }
   const live = () => no === drawNo;
   try {
@@ -115,15 +155,17 @@ async function draw() {
     else if (part[1] === 'edit') await formPage(+part[2], args, live);
     else if (part[1] === 'add') await formPage(0, args, live);
     else if (part[1] === 'cats') await catsPage(+part[2] || 0, live);
+    else if (part[1] === 'cat') await catForm(+part[2] || 0, args, live);
     else if (part[1] === 'stock') await stockPage(args.get('g') || 'below', live);
     else if (part[1] === 'activity') await activityPage(live);
     else await listPage(live, args);
-  } catch (e) { if (live()) view.replaceChildren(h('div', { class: 'empty' }, h('h2', {}, e.status === 0 ? 'No internet' : 'This did not open'), h('p', { class: 'soft' }, e.status === 0 ? 'Check the connection, then try again.' : e.message), h('button', { class: 'btn pri', type: 'button', onclick: draw }, 'Try again'))); }
+  } catch (e) { if (live()) { drawing = false; view.replaceChildren(oops(e, draw)); } }
   if (live()) { scrollTo(0, spots.get(here) || 0); requestAnimationFrame(() => { if (live()) drawing = false; }); }
 }
 
 /* ---------- a window from the bottom ---------- */
-function sheet(kids, cls = '') { const d = h('dialog', { class: 'sheet ' + cls }, kids); d.onclick = e => { if (e.target === d) d.close(); }; d.addEventListener('close', () => d.remove()); document.body.append(d); d.showModal(); return d; }
+function sheet(kids, cls = '') { const d = h('dialog', { class: 'sheet ' + cls }, kids); d.onclick = e => { if (e.target === d) d.close(); }; d.addEventListener('close', () => d.remove()); document.body.append(d); d.tabIndex = -1; d.showModal(); d.focus(); return d; }
+function options(title, list, cur) { return new Promise(ok => { let r = null; const d = sheet([h('h2', {}, title), ...list.map(([v, t]) => h('button', { type: 'button', class: 'catrow', 'aria-current': v === cur ? 'true' : null, onclick: () => { r = v; d.close(); } }, t))]); d.addEventListener('close', () => ok(r)); }); }
 function ask(title, lines, yes, no = 'Go back', red) {
   return new Promise(ok => { let r = false; const d = sheet([h('h2', {}, title), lines.length > 1 ? h('ul', {}, lines.map(l => h('li', {}, l))) : h('p', { class: 'soft' }, lines[0] || ''), h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn big ' + (red ? 'red' : 'pri'), onclick: () => { r = true; d.close(); } }, yes), h('button', { type: 'button', class: 'btn big', onclick: () => d.close() }, no))]); d.addEventListener('close', () => ok(r)); });
 }
@@ -147,14 +189,14 @@ function marked(text, words) {
 function rowOf(p, words = [], line) {
   const tags = [p.isNew && h('span', { class: 'tag ok' }, 'New'), p.archived && h('span', { class: 'tag grey' }, 'Archived'), p.copy && h('span', { class: 'tag grey' }, 'Duplicate copy'), !p.archived && !p.image && h('span', { class: 'tag' }, 'No photo'), !p.archived && !p.barcode && h('span', { class: 'tag' }, 'No barcode')];
   const codeHit = p.barcode && words.some(w => /^\d{4,}$/.test(w) && p.barcode.includes(w)), oldHit = p.old && words.some(w => !p.low.includes(w) && p.old.toLowerCase().includes(w));
-  const pic = photo(pics.get(p.id)); if (p.image && !pics.get(p.id)) pic.dataset.pic = p.id;
+  const pic = photo(pics.get(p.id)); if (p.image && !pics.has(p.id)) { pic.dataset.pic = p.id; pic.classList.add('wait'); }
   return h('button', { type: 'button', class: 'row', onclick: () => go('/p/' + p.id) }, pic, h('span', {}, h('strong', {}, marked(p.name, words)), h('small', {}, line || (p.q12 ? num(p.q12) + ' sold in 12 months' : 'Not sold in 12 months')), codeHit && h('small', {}, 'Barcode ', marked(p.barcode, words)), oldHit && h('small', {}, 'Name in Odoo: ', marked(p.old, words)), tags), h('b', {}, price(p.price)));
 }
 async function fillPics(box) {
   const w = [...box.querySelectorAll('[data-pic]')]; for (let i = 0; i < w.length; i += 60) await getPics(w.slice(i, i + 60).map(x => +x.dataset.pic));
-  for (const x of box.querySelectorAll('[data-pic]')) { const u = pics.get(+x.dataset.pic); if (u) x.replaceWith(photo(u)); }
+  for (const x of box.querySelectorAll('[data-pic]')) { const u = pics.get(+x.dataset.pic); if (u) x.replaceWith(photo(u)); else x.classList.remove('wait'); }
 }
-function picker(label, options, cur, on) { const s = h('select', { 'aria-label': label, onchange: () => on(s.value) }, options.map(([v, t]) => h('option', { value: String(v), selected: String(v) === String(cur) }, t))); return h('div', { class: 'chip pick', 'aria-pressed': null }, options.find(([v]) => String(v) === String(cur))?.[1] || label, icon('down'), s); }
+const chipBtn = (text, onclick, on) => h('button', { type: 'button', class: 'chip', 'aria-haspopup': 'dialog', 'aria-pressed': on ? 'true' : null, onclick }, text, icon('down'));
 async function scanGo() { const code = await scanCamera(c => byCode.get(codeKey(c))?.name || 'New barcode'); if (code) openCode(code); }
 function openCode(code) {   // a barcode was scanned outside a form
   const p = byCode.get(codeKey(code)); if (p) return go('/p/' + p.id);
@@ -176,16 +218,14 @@ async function listPage(live, args) {
   const show = () => {
     if (!live() || !ready) return; const words = list.q.trim().toLowerCase().split(/\s+/).filter(Boolean), q = words.length > 0;
     let base = q ? find(list.q) : all.slice();
-    if (list.cat) base = base.filter(p => { const c = catChange(p.id); return c ? tree?.by.get(c)?.path.startsWith(tree.by.get(list.cat).path) : set?.has(p.id); });
+    if (list.cat) base = base.filter(p => { const c = catChange(p.id); return c ? under(c, list.cat) : set?.has(p.id); });
     const act = base.filter(p => !p.archived && !p.copy), F = { '': q ? base : act, photo: act.filter(p => !p.image), code: act.filter(p => !p.barcode), old: base.filter(p => p.archived) }; found = F[list.show];
-    if (!q || list.sort !== 'sold') { const S = { sold: (a, b) => (b.isNew || 0) - (a.isNew || 0) || b.q12 - a.q12 || b.id - a.id, name: (a, b) => a.low.localeCompare(b.low), hi: (a, b) => (b.price || 0) - (a.price || 0), lo: (a, b) => (a.price || 0) - (b.price || 0), new: (a, b) => (b.isNew || 0) - (a.isNew || 0) || b.id - a.id }; found = [...found].sort(S[list.sort]); }
+    if (!q || list.sort !== 'sold') { const S = { sold: bySold, name: (a, b) => a.low.localeCompare(b.low), hi: (a, b) => (b.price || 0) - (a.price || 0), lo: (a, b) => (a.price || 0) - (b.price || 0), new: (a, b) => (b.isNew || 0) - (a.isNew || 0) || b.id - a.id }; found = [...found].sort(S[list.sort]); }
     chips.replaceChildren(...[['', 'All', F['']], ['photo', 'No photo', F.photo], ['code', 'No barcode', F.code], ['old', 'Archived', F.old]].map(([k, l, r]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(list.show === k), onclick: () => { list.show = k; list.n = 40; show(); } }, l, h('b', {}, num(r.length)))));
-    const flat = []; const walk = n => { flat.push([n.id, (n.path.includes('\u203a') ? '\u2003' : '') + n.path]); n.kids.forEach(walk); }; tree?.tops.forEach(walk);
-    picks.replaceChildren(picker('Category', [[0, 'All categories'], ...flat], list.cat, async v => { list.cat = +v; list.n = 40; await readCat(); show(); }), picker('Order', Object.entries(SORT), list.sort, v => { list.sort = v; show(); }));
-    if (list.cat && tree) picks.firstChild.firstChild.textContent = tree.by.get(list.cat).name;
+    picks.replaceChildren(chipBtn(list.cat && tree ? tree.by.get(list.cat)?.name : 'All categories', async () => { const c = await chooseCat({ any: true, start: list.cat }); if (c == null) return; list.cat = c; list.n = 40; try { await readCat(); show(); } catch (e) { rows.replaceChildren(oops(e, draw)); } }, list.cat), chipBtn(SORT[list.sort], async () => { const v = await options('Order', Object.entries(SORT), list.sort); if (v) { list.sort = v; show(); } }));
     // the search finds categories too
     const cm = q && list.q.trim().length > 2 && tree && !list.cat ? [...tree.by.values()].filter(n => words.every(w => n.path.toLowerCase().includes(w)) && words.some(w => n.name.toLowerCase().includes(w))).sort((a, b) => a.path.length - b.path.length).slice(0, 3) : [];
-    cats.hidden = !cm.length; cats.replaceChildren(...cm.map(n => h('button', { type: 'button', class: 'chip', onclick: () => { list.reset(); list.cat = n.id; go('/products?c=' + n.id); } }, icon('cat'), n.name, h('b', {}, num(n.sum)))));
+    cats.hidden = !cm.length; cats.replaceChildren(...cm.map(n => h('button', { type: 'button', class: 'chip', onclick: () => go('/cats/' + n.id) }, icon('cat'), n.name, h('b', {}, num(n.sum)))));
     count.textContent = one(found.length, 'product') + (list.show === 'old' ? ', hidden from the tills' : '');
     part();
   };
@@ -201,11 +241,56 @@ async function listPage(live, args) {
 
 /* ---------- categories, stock, activity: short pages that lead to the products ---------- */
 async function catsPage(id, live) {
-  nav('cats'); if (!tree) view.replaceChildren(h('div', { class: 'head' }, h('h1', {}, 'Categories')), ...skeleton(7)); await getTree(); if (!live()) return;
-  const n = id ? tree.by.get(id) : null, kids = n ? n.kids : tree.tops, see = c => { list.reset(); list.cat = c.id; go('/products?c=' + c.id); };
-  view.replaceChildren(n ? h('div', { class: 'top' }, h('button', { type: 'button', class: 'back', onclick: () => history.back() }, icon('left'), 'Back')) : '', h('div', { class: 'head' }, h('h1', {}, n ? n.name : 'Categories')), n ? '' : jump(),
-    n ? h('button', { type: 'button', class: 'row two', onclick: () => see(n) }, h('span', { class: 'ph' }, icon('box')), h('span', {}, h('strong', {}, 'All of ' + n.name)), h('b', {}, num(n.sum)), icon('right')) : '',
-    ...kids.map(c => h('button', { type: 'button', class: 'row two', onclick: () => c.kids.length ? go('/cats/' + c.id) : see(c) }, photo(c.image), h('span', {}, h('strong', {}, c.name), c.kids.length > 0 && h('small', {}, one(c.kids.length, 'group') + ' inside')), h('b', {}, num(c.sum)), icon('right'))));
+  nav('cats'); if (!tree || (id && !ready)) view.replaceChildren(h('div', { class: 'head' }, id ? bone('50%', 28) : h('h1', {}, 'Categories')), ...skeleton(7, true)); await getTree(); if (!live()) return;
+  const n = id ? tree.by.get(id) : null; if (id && !n) throw new Fail('This category was deleted.', 404);
+  const row = c => h('button', { type: 'button', class: 'row two', onclick: () => go('/cats/' + c.id) }, catPic(c), h('span', {}, h('strong', {}, c.name), h('small', {}, one(c.sum, 'product') + (c.kids.length ? ', ' + num(c.kids.length) + (c.kids.length === 1 ? ' sub-category' : ' sub-categories') : ''))), h('b'), icon('right'));
+  if (!n) { view.replaceChildren(h('div', { class: 'head' }, h('h1', {}, 'Categories'), h('button', { type: 'button', class: 'btn', onclick: () => go('/cat') }, icon('plus'), 'New category')), jump(), ...tree.tops.map(row)); return; }
+  const up = n.path.split(' \u203a ').slice(0, -1).join(' \u203a '), box = h('div', {}, skeleton(4)), count = h('span', { class: 'soft' }, num(n.sum));
+  view.replaceChildren(h('div', { class: 'top' }, h('button', { type: 'button', class: 'back', onclick: () => cameFrom ? history.back() : swap(n.parent ? '/cats/' + n.parent : '/cats') }, icon('left'), 'Back')),
+    h('div', { class: 'cathead' }, catPic(n), h('div', {}, h('h1', {}, n.name), h('p', { class: 'soft small' }, up ? 'Inside ' + up : 'Main category')), h('button', { type: 'button', class: 'btn', onclick: () => go('/cat/' + id) }, icon('pen'), 'Edit')),
+    n.depth < 3 || n.kids.length ? h('div', { class: 'part' }, h('h3', {}, 'Sub-categories'), n.kids.length ? h('span', { class: 'soft' }, num(n.kids.length)) : '') : '', ...n.kids.map(row),
+    n.depth < 3 ? h('button', { type: 'button', class: 'btn add', onclick: () => go('/cat?in=' + id) }, icon('plus'), 'Add a sub-category') : '',
+    h('div', { class: 'part' }, h('h3', {}, n.kids.length ? 'All products in ' + n.name : 'Products'), count), n.kids.length ? '' : h('button', { type: 'button', class: 'btn add', onclick: () => go('/add?cat=' + id) }, icon('plus'), 'Add a product here'), box);
+  scrollTo(0, spots.get(here) || 0);
+  const [set] = await Promise.all([inCat(id), ready ? null : getAll()]); if (!live()) return; const rows = ofCat(set, id).filter(p => !p.archived && !p.copy).sort(bySold); let k = catsPage.n?.id === id ? catsPage.n.k : 40; count.textContent = num(rows.length);
+  const part = () => { catsPage.n = { id, k }; box.replaceChildren(...(rows.length ? rows.slice(0, k).map(p => rowOf(p)) : [h('p', { class: 'soft empty' }, 'No products here yet.')]), rows.length > k ? h('button', { type: 'button', class: 'btn big', onclick: () => { k += 40; const at = scrollY; part(); scrollTo(0, at); } }, 'Show more') : ''); fillPics(box); }; part();
+}
+// New category, new sub-category and Edit category: one screen.
+async function catForm(id, args, live) {
+  nav(''); $('nav').hidden = true; if (!tree) view.replaceChildren(...skelForm()); await getTree(); if (!live()) return; const n = id ? tree.by.get(id) : null; if (id && !n) throw new Fail('This category was deleted.', 404);
+  const p0 = n ? n.parent || 0 : +args.get('in') || 0, v = { name: n?.name || '', image: n?.image || null, color: n ? n.color || 0 : tree.by.get(p0)?.color || 0, parent: tree.by.has(p0) ? p0 : 0 }, was = JSON.stringify(v);
+  const name = h('input', { class: 'in', id: 'k-name', autocomplete: 'off', autocapitalize: 'words', placeholder: 'Example: Pencil Cases', value: v.name }), err = h('p', { class: 'err', role: 'alert', hidden: true }), hint = h('p', { class: 'hint', hidden: true }), tile = h('div', { class: 'tile' }), pic = h('div'), clear = h('button', { type: 'button', class: 'btn red', onclick: () => { v.image = null; paint(); } }, icon('x'), 'Remove picture');
+  const dots = h('div', { class: 'dots', role: 'group', 'aria-label': 'Colour' }), where = h('button', { type: 'button', class: 'in', onclick: async () => { const c = await chooseParent(id); if (c != null) { v.parent = c; paint(); } } });
+  const paint = () => {
+    pic.replaceChildren(catPic(v, 'ph')); clear.hidden = !v.image; tile.style.background = COLORS[v.color]?.[0] || '#fff'; tile.replaceChildren(v.image ? h('img', { src: v.image, alt: '' }) : '', h('span', {}, v.name || 'Name'));
+    dots.replaceChildren(...COLORS.map(([c, t], i) => { const b = h('button', { type: 'button', class: 'dot', title: t, 'aria-label': t, 'aria-pressed': String(v.color === i), onclick: () => { v.color = i; paint(); } }); b.style.background = c; return b; }));
+    where.replaceChildren(h('span', {}, v.parent ? tree.by.get(v.parent).path : 'Main category (on the first page)'), icon('right')); hint.hidden = v.name.length < 19; hint.textContent = 'This is long. The till button may cut it.';
+  };
+  capWords(name, () => { v.name = name.value; err.hidden = true; name.classList.remove('bad'); paint(); });
+  const take = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const t = till(await createImageBitmap(f)), c = document.createElement('canvas'); c.width = c.height = 192; c.getContext('2d').drawImage(t, 0, 0, 192, 192); v.image = c.toDataURL('image/jpeg', 0.9); paint(); } catch { toast('This file is not a photo.'); } };
+  const file = (cap, i, t) => h('label', { class: 'btn' }, h('input', { type: 'file', accept: 'image/*', capture: cap ? 'environment' : null, onchange: take }), icon(i), t);
+  const ours = h('button', { type: 'button', class: 'btn', onclick: () => { const imgs = [...new Map(rawTree.filter(x => x.image).map(x => [x.image, x.name]))], d = sheet([h('h2', {}, 'Choose a picture'), h('div', { class: 'grid' }, imgs.map(([u, t]) => h('button', { type: 'button', 'aria-label': t, onclick: () => { v.image = u; d.close(); paint(); } }, h('img', { src: u, alt: '', loading: 'lazy' }), h('span', {}, t))))], 'tall'); } }, icon('cat'), 'Our pictures');
+  const leave = () => cameFrom ? history.back() : swap(id ? '/cats/' + id : '/cats'), busyKids = n && (n.kids.length || n.sum);
+  const save = e => {
+    e.preventDefault(); const t = v.name = v.name.trim().replace(/\s+/g, ' '); const bad = x => { err.textContent = x; err.hidden = false; name.classList.add('bad'); name.focus(); };
+    if (t.length < 2) return bad('Type a name.'); if ([...tree.by.values()].some(x => x.id !== id && (x.parent || 0) === v.parent && x.name.toLowerCase() === t.toLowerCase())) return bad('There is already a category with this name here.');
+    if (id && JSON.stringify(v) === was) { toast('Nothing was changed.'); return leave(); }
+    let to = id; if (id > 0) mine.cats.ch[id] = { ...mine.cats.ch[id], ...v, parent: v.parent || null }; else if (id) Object.assign(mine.cats.made.find(x => x.id === id), v, { parent: v.parent || null }); else { to = -(mine.next++); mine.cats.made.push({ id: to, ...v, parent: v.parent || null }); }
+    keep(); plant(); toast(id ? 'Saved in the trial.' : t + ' was made in the trial.'); if (id) leave(); else swap('/cats/' + to);
+  };
+  const del = async () => { if (busyKids) return void await options2('It is not empty', [n.kids.length ? 'It still has ' + one(n.kids.length, 'sub-categor').replace(/categor(s?)$/, (_, x) => x ? 'categories' : 'category') + '.' : null, n.sum ? 'It still has ' + one(n.sum, 'product') + '.' : null, 'Move them to another category first. Then you can delete it.'].filter(Boolean));
+    if (!await ask('Delete ' + n.name + '?', ['The button goes away from the till.'], 'Delete it', 'Keep it', true)) return; if (id > 0) mine.cats.ch[id] = { gone: true }; else mine.cats.made = mine.cats.made.filter(x => x.id !== id); keep(); const up = n.parent; plant(); swap(up ? '/cats/' + up : '/cats'); };
+  view.replaceChildren(h('div', { class: 'top' }, h('button', { type: 'button', class: 'back', onclick: async () => { if (JSON.stringify(v) !== was && !await ask('Leave without saving?', ['What you changed will be lost.'], 'Leave', 'Stay here', true)) return; leave(); } }, icon('left'), 'Cancel')),
+    h('h1', {}, n ? 'Edit category' : v.parent ? 'New sub-category' : 'New category'),
+    h('form', { novalidate: true, onsubmit: save }, h('div', { class: 'f' }, h('label', { class: 'lab', for: 'k-name' }, 'Name'), name, hint, err),
+      h('div', { class: 'f' }, h('span', { class: 'lab' }, 'Picture'), h('div', { class: 'shot' }, pic, h('div', {}, ours, h('div', { class: 'half' }, file(true, 'cam', 'Photo'), file(false, 'img', 'Gallery')), clear))),
+      h('div', { class: 'f' }, h('span', { class: 'lab' }, 'Colour on the till'), dots), h('div', { class: 'f' }, h('span', { class: 'lab' }, 'Place'), where),
+      h('div', { class: 'f' }, h('span', { class: 'lab' }, 'How the till shows it'), tile), n ? h('div', { class: 'end' }, h('button', { type: 'button', class: 'btn red', onclick: del }, 'Delete this category')) : '', h('div', { class: 'bar' }, h('button', { type: 'submit', class: 'btn big pri' }, 'Save'))));
+  paint();
+}
+const options2 = (title, lines) => new Promise(ok => { const d = sheet([h('h2', {}, title), h('ul', {}, lines.map(l => h('li', {}, l))), h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn big pri', onclick: () => d.close() }, 'OK'))]); d.addEventListener('close', ok); });
+function chooseParent(id) {   // where a category sits: on the first page or inside one of the first two levels
+  const out = [[0, 'Main category (on the first page)']], walk = n => { if (n.id === id || n.depth > 2) return; out.push([n.id, n.path]); n.kids.forEach(walk); }; tree.tops.forEach(walk); return options('Put it inside', out);
 }
 async function stockPage(g, live) {
   nav('stock'); const box = h('div', {}, skeleton(6)); view.replaceChildren(h('div', { class: 'head' }, h('h1', {}, 'Stock')), jump(), box); if (!ready) await getAll(); if (!live()) return;
@@ -217,9 +302,9 @@ const VERB = c => c.fields?.new || c.what === 'new' ? 'added' : c.fields?.active
 async function activityPage(live) {
   nav('activity'); const box = h('div', {}, skeleton(6)); view.replaceChildren(h('div', { class: 'head' }, h('h1', {}, 'Activity')), jump(), box); if (!ready) await getAll(); const sc = await rpc('shop_changes_list', { p_from: muDay(6), p_to: muDay() }); if (!live()) return;
   const ours = [...mine.made.map(m => ({ id: m.id, at: m.at, t: 'Added in the trial' })), ...Object.entries(mine.ch).map(([id, c]) => ({ id: +id, at: c.at, t: 'Changed in the trial' }))].filter(x => byId.has(x.id)).sort((a, b) => b.at - a.at);
-  const clear = h('button', { type: 'button', class: 'btn', onclick: async () => { if (await ask('Clear the trial?', ['Everything you saved in the trial goes away. Odoo is not touched.'], 'Clear it', 'Keep it', true)) { mine = { ch: {}, made: [], next: 1 }; keep(); pics.clear(); over(); draw(); } } }, 'Clear the trial changes');
+  const catsDone = mine.cats.made.length + Object.keys(mine.cats.ch).length, clear = h('button', { type: 'button', class: 'btn', onclick: async () => { if (await ask('Clear the trial?', ['Everything you saved in the trial goes away. Odoo is not touched.'], 'Clear it', 'Keep it', true)) { mine = { ch: {}, made: [], next: 1, cats: { made: [], ch: {} } }; keep(); pics.clear(); over(); if (rawTree) plant(); draw(); } } }, 'Clear the trial changes');
   const days = new Map(); for (const c of [...sc.rows].sort((a, b) => b.at.localeCompare(a.at))) { const d = c.at.slice(0, 10); (days.get(d) || days.set(d, []).get(d)).push(c); }
-  box.replaceChildren(...(ours.length ? [h('h3', {}, 'Saved in this trial'), ...ours.map(x => rowOf(byId.get(x.id), [], x.t)), h('div', { class: 'end' }, clear)] : []),
+  box.replaceChildren(...(ours.length || catsDone ? [h('h3', {}, 'Saved in this trial'), catsDone ? h('p', { class: 'soft small' }, one(catsDone, 'category change')) : '', ...ours.map(x => rowOf(byId.get(x.id), [], x.t)), h('div', { class: 'end' }, clear)] : []),
     ...[...days].flatMap(([d, r]) => [h('p', { class: 'count' }, d === muDay() ? 'Today' : day(d)), ...r.map(c => { const p = byId.get(c.product_id), open = !!p; return h('button', { type: 'button', class: 'row two', disabled: !open, onclick: () => go('/p/' + c.product_id) }, photo(c.img || pics.get(c.product_id)), h('span', {}, h('strong', {}, c.name), h('small', {}, c.by + ' ' + VERB(c) + ' this, ' + c.at.slice(11, 16)), c.detail && h('small', {}, c.detail)), h('b'), open ? icon('right') : ''); })]),
     days.size ? '' : h('p', { class: 'empty soft' }, 'No changes in the last 7 days.'));
 }
@@ -227,28 +312,28 @@ async function activityPage(live) {
 /* ---------- the product page ---------- */
 const EMPTY = { info: {}, stock: {}, history: [] };
 async function productPage(id, live) {
-  nav(''); $('nav').hidden = true; if (!ready) { view.replaceChildren(...skeleton(5)); await getAll(); if (!live()) return; }
+  nav(''); $('nav').hidden = true; if (!ready) { view.replaceChildren(...skelProduct()); await getAll(); if (!live()) return; }
   let p = byId.get(id); if (!p) { await getAll(); if (!live()) return; p = byId.get(id); } if (!p) throw new Fail('This product is not in our list.', 404);
   const ch = (id < 0 ? mine.made.find(m => m.id === id) : mine.ch[id]) || {}, saved = productPage.saved === id; productPage.saved = 0;
   const paint = (f, cat) => {
-    const stock = { ...(f?.stock || {}), ...(ch.qty || {}) }, total = Object.values(stock).reduce((a, b) => a + b, 0), low = Object.keys(SHOPS).filter(s => stock[s] < 0), i = f?.info || {}, wait = f ? '' : '\u2026';
+    const stock = { ...(f?.stock || {}), ...(ch.qty || {}) }, total = Object.values(stock).reduce((a, b) => a + b, 0), low = Object.keys(SHOPS).filter(s => stock[s] < 0), i = f?.info || {}, wait = () => bone(34, 16);
     const edit = (at) => go('/edit/' + id + (at ? '?at=' + at : ''));
     const fold = (kids) => { const box = h('div', { class: 'fold', hidden: true }, kids); return [e => { const b = e.currentTarget, on = b.getAttribute('aria-expanded') !== 'true'; b.setAttribute('aria-expanded', String(on)); box.hidden = !on; }, box]; };
     const by = Object.entries(i.by || {}).sort((a, b) => b[1].n - a[1].n), [f1, b1] = fold(by.length ? by.map(([s, v]) => h('p', {}, h('span', {}, s.replace(/ Triolet$/, '').replace('Shrimati ', '')), h('span', {}, num(v.n) + ' sold, last ' + day(v.last)))) : [h('p', {}, h('span', {}, 'Never sold'))]);
     const [f2, b2] = fold(h('ul', {}, (f?.history?.length ? f.history : [{ action: 'Nothing changed yet', at: '' }]).slice(0, 12).map(x => h('li', {}, (x.action || '').replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()) + (x.name ? ': ' + x.name : ''), h('small', {}, day(x.at))))));
     const [f3, b3] = fold([['Added to Odoo', i.made ? day(i.made) : 'Not known'], ['Sold in all', num(i.all)], ['First sold', i.first ? day(i.first) : 'Never'], ['Odoo number', id > 0 ? String(id) : 'Comes when it is in Odoo'], ...(p.old && p.old !== p.name ? [['Name in Odoo', p.old]] : []), ...(ch.cost ? [['Cost price', price(ch.cost)]] : [])].map(([a, b]) => h('p', {}, h('span', {}, a), h('span', {}, b))));
-    const big = pics.get(id) || f?.image, pic = big ? h('button', { type: 'button', class: 'ph', 'aria-label': 'See the photo bigger', onclick: () => { const d = h('dialog', { class: 'zoom' }, h('img', { src: big, alt: p.name }), h('button', { type: 'button', class: 'btn', onclick: () => d.close() }, 'Close')); d.addEventListener('close', () => d.remove()); d.onclick = e => { if (e.target === d) d.close(); }; document.body.append(d); d.showModal(); } }, h('img', { src: big, alt: '', style: null })) : photo('');
+    const big = pics.get(id) || f?.image, pic = big ? h('button', { type: 'button', class: 'ph', 'aria-label': 'See the photo bigger', onclick: () => { const d = h('dialog', { class: 'zoom' }, h('img', { src: big, alt: p.name }), h('button', { type: 'button', class: 'btn', onclick: () => d.close() }, 'Close')); d.addEventListener('close', () => d.remove()); d.onclick = e => { if (e.target === d) d.close(); }; document.body.append(d); d.showModal(); } }, h('img', { src: big, alt: '' })) : p.image && !f ? bone(112, 112) : photo('');
     const miss = p.archived ? [] : [!p.image && h('button', { type: 'button', class: 'btn', onclick: () => edit('photo') }, icon('cam'), 'Add photo'), !p.barcode && h('button', { type: 'button', class: 'btn', onclick: () => edit('code') }, icon('scan'), 'Add barcode')].filter(Boolean);
     view.replaceChildren(h('div', { class: 'top' }, h('button', { type: 'button', class: 'back', onclick: () => cameFrom ? history.back() : swap('/products') }, icon('left'), 'Back')),
       h('div', { class: 'hero' }, pic, h('div', {}, h('h2', {}, p.name), h('p', { class: 'price' }, price(p.price)), p.barcode && h('p', { class: 'soft small' }, 'Barcode ' + p.barcode), p.archived && h('span', { class: 'tag grey' }, 'Archived: hidden from the tills'), p.copy && h('span', { class: 'tag grey' }, 'Duplicate copy'))),
       saved ? h('div', { class: 'note' }, h('b', {}, 'Saved in the trial.'), ' In the real version Odoo would now get:', h('ul', {}, (ch.says || []).map(s => h('li', {}, s)))) : '',
       miss.length ? h('div', { class: 'miss' }, miss) : '',
       h('div', { class: 'card' },
-        h('button', { type: 'button', class: 'link', onclick: () => edit('qty') }, h('span', {}, 'Stock', h('small', {}, low.length ? 'Below zero in ' + low.map(s => SHORT[s]).join(', ') + ': please count' : 'Tap to count')), h('b', { class: total < 0 ? 'low' : '' }, f ? num(total) : wait), icon('right')),
-        h('div', { class: 'shops' }, Object.entries(SHORT).map(([k, n]) => h('div', {}, h('b', { class: stock[k] < 0 ? 'low' : '' }, f ? num(stock[k] || 0) : wait), n))),
-        h('button', { type: 'button', class: 'link', 'aria-expanded': 'false', onclick: f1 }, h('span', {}, 'Sold in 12 months', h('small', {}, i.last ? 'Last sold ' + day(i.last) : f ? 'Never sold' : '')), h('b', {}, num(p.q12)), icon('down')), b1,
-        h('button', { type: 'button', class: 'link', disabled: !cat, onclick: () => { list.reset(); list.cat = cat.id; go('/products?c=' + cat.id); } }, h('span', {}, 'Category', h('small', {}, cat ? 'See all of them' : '')), h('b', {}, cat ? cat.name : f ? 'None' : wait), icon('right')),
-        h('button', { type: 'button', class: 'link', 'aria-expanded': 'false', onclick: f2 }, h('span', {}, 'What changed', h('small', {}, f?.history?.[0] ? 'Last on ' + day(f.history[0].at) : '')), h('b'), icon('down')), b2,
+        h('button', { type: 'button', class: 'link', onclick: () => edit('qty') }, h('span', {}, 'Stock', h('small', {}, low.length ? 'Below zero in ' + low.map(s => SHORT[s]).join(', ') + ': please count' : 'Tap to count')), h('b', { class: total < 0 ? 'low' : '' }, f ? num(total) : wait()), icon('right')),
+        h('div', { class: 'shops' }, Object.entries(SHORT).map(([k, n]) => h('div', {}, h('b', { class: stock[k] < 0 ? 'low' : '' }, f ? num(stock[k] || 0) : wait()), n))),
+        h('button', { type: 'button', class: 'link', 'aria-expanded': 'false', onclick: f1 }, h('span', {}, 'Sold in 12 months', h('small', {}, f ? i.last ? 'Last sold ' + day(i.last) : 'Never sold' : bone(130, 12))), h('b', {}, num(p.q12)), icon('down')), b1,
+        h('button', { type: 'button', class: 'link', disabled: !cat, onclick: () => go('/cats/' + cat.id) }, h('span', {}, 'Category', h('small', {}, cat ? cat.path !== cat.name ? 'In ' + cat.path.split(' \u203a ').slice(0, -1).join(' \u203a ') : 'See all of them' : f ? '' : bone(90, 12))), h('b', {}, cat ? cat.name : f ? 'None' : wait()), icon('right')),
+        h('button', { type: 'button', class: 'link', 'aria-expanded': 'false', onclick: f2 }, h('span', {}, 'What changed', h('small', {}, f ? f.history?.[0] ? 'Last on ' + day(f.history[0].at) : 'Nothing yet' : bone(110, 12))), h('b'), icon('down')), b2,
         h('button', { type: 'button', class: 'link', 'aria-expanded': 'false', onclick: f3 }, h('span', {}, 'More details'), h('b'), icon('down')), b3),
       h('div', { class: 'bar' }, p.archived ? h('button', { type: 'button', class: 'btn big pri', onclick: async () => { if (await ask('Bring it back?', ['The tills will show ' + p.name + ' again, at ' + price(p.price) + '.'], 'Bring it back')) { note(id, { archived: false }, ['Show it on the tills again']); productPage.saved = id; draw(); } } }, 'Bring it back') : h('button', { type: 'button', class: 'btn big pri', onclick: () => edit() }, icon('pen'), 'Edit')));
   };
@@ -257,16 +342,22 @@ async function productPage(id, live) {
   const node = c0 || co?.pos?.id; productPage.last = { id, f, cat: node }; paint(f || EMPTY, node ? tree.by.get(node) : null);
 }
 function note(id, change, says) {   // keep a trial change
-  if (id < 0) Object.assign(mine.made.find(m => m.id === id), change, { says, at: Date.now() }); else mine.ch[id] = { ...mine.ch[id], ...change, says, at: Date.now() }; keep(); over();
+  if (id < 0) Object.assign(mine.made.find(m => m.id === id), change, { says, at: Date.now() }); else mine.ch[id] = { ...mine.ch[id], ...change, says, at: Date.now() }; keep(); over(); if (rawTree) plant();
 }
 
 /* ---------- the form: Edit and Add are the same screen ---------- */
 let form = null;
-const SMALL = /^(a|an|and|the|of|for|in|on|to|with|by|de|du|des|la|le|les|et|en)$/i, UNITS = /^(\d+(?:[.,]\d+)?)\s*(ml|cl|l|g|gm|kg|cm|mm|m|pcs|w|v|mah)$/i;
+const UNITS = /^(\d+(?:[.,]\d+)?)\s*(ml|cl|l|g|gm|kg|cm|mm|m|pcs|w|v|mah)$/i, UNIT = /^(ml|cl|l|g|gm|kg|cm|mm|m|pcs|w|v|mah)$/i;
+// The first letter of every word becomes a capital while typing (units after a number stay small: 380 ml).
+const caps = t => t.split(/(\s+)/).map((w, i, a) => UNIT.test(w) && /\d$/.test(a[i - 2] || '') ? w.toLowerCase() : w.replace(/^([("'\/-]*)(\p{Ll})/u, (m, p, c) => p + c.toUpperCase())).join('');
+function capWords(inp, then) {   // phones: the keyboard does it (autocapitalize), and it is put right when the box is left; never in the middle of a word the keyboard is still writing
+  const fix = () => { const t = caps(inp.value); if (t !== inp.value) { const a = inp.selectionStart; inp.value = t; if (document.activeElement === inp) inp.setSelectionRange(a, a); } then(); };
+  inp.oninput = e => e.isComposing ? then() : fix(); inp.addEventListener('compositionend', fix); inp.addEventListener('blur', fix);
+}
 function tidy(name, pr) {   // our way of writing a name; only a suggestion, she decides
   let n = name.trim().replace(/\s+/g, ' ').replace(/\s*,\s*/g, ', ').replace(/(\d)\s+(ml|cl|gm|kg|cm|mm|pcs|mah)\b/gi, '$1$2').replace(/\blecol\b/gi, 'School').replace(/^sacs?\b/i, 'Bag').replace(/\bcahier\b/gi, m => /^cahier\s+(de|d'|du|des)\b/i.test(n0(name)) ? m : 'Copybook');
   const shout = n.length > 4 && n === n.toUpperCase();
-  n = n.split(' ').map((w, i) => { const u = w.match(UNITS); if (u) return u[1] + (/^l$/i.test(u[2]) ? 'L' : u[2].toLowerCase()); if (/\d/.test(w)) return w; if (i && SMALL.test(w)) return w.toLowerCase(); if (w === w.toLowerCase()) return w.replace(/^[a-z]/, c => c.toUpperCase()); return shout && w.length > 3 ? w[0] + w.slice(1).toLowerCase() : w; }).join(' ');
+  n = n.split(' ').map((w, i) => { const u = w.match(UNITS); if (u) return u[1] + (/^l$/i.test(u[2]) ? 'L' : u[2].toLowerCase()); if (/\d/.test(w)) return w; if (w === w.toLowerCase()) return w.replace(/^[a-z]/, c => c.toUpperCase()); return shout && w.length > 3 ? w[0] + w.slice(1).toLowerCase() : w; }).join(' ');
   if (pr > 0) { const t = plain(pr).replace('.', '\\.'); n = n.replace(new RegExp('\\s*\\(?\\s*(?:rs\\.?\\s*)?' + t + '\\s*(?:rs\\.?|/-)?\\s*\\)?$', 'i'), m => m.trim() && n.length > m.length ? ' (' + plain(pr) + ')' : m); if (/^bag\s+\S+$/i.test(n)) n += ' (' + plain(pr) + ')'; }
   return n;
 }
@@ -275,12 +366,12 @@ const newPriceName = (name, was, now) => { if (!(was > 0) || !(now > 0) || Math.
 const bagCode = n => /^(?:bag|sac)\s+([A-Za-z0-9.-]+)/i.exec(n || '')?.[1]?.toLowerCase();
 const guessVat = node => !node ? null : /^services$/i.test(node.top) ? null : !/books$/i.test(node.top) || /notebooks/i.test(node.top);   // books none, the rest 15%
 async function formPage(id, args, live) {
-  nav(''); $('nav').hidden = true; const isNew = !id; view.replaceChildren(...skeleton(6)); if (!ready) await getAll(); await getTree(); if (!live()) return;
+  nav(''); $('nav').hidden = true; const isNew = !id; view.replaceChildren(...skelForm()); if (!ready) await getAll(); await getTree(); if (!live()) return;
   const p = isNew ? null : byId.get(id); if (!isNew && !p) throw new Fail('This product is not in our list.', 404);
   let L = productPage.last?.id === id ? productPage.last : null; const ch = (id < 0 ? mine.made.find(m => m.id === id) : mine.ch[id]) || {};
   if (!isNew && !L) { const [f, co] = await Promise.all([id > 0 ? rpc('product_full', { p_id: id }) : EMPTY, id > 0 ? rpc('cat_of', { p_id: id }) : null]); if (!live()) return; L = { id, f: f || EMPTY, cat: ch.cat || co?.pos?.id }; }
   const was = isNew ? { name: '', price: null, barcode: '', cat: 0 } : { name: p.name, price: p.price, barcode: p.barcode, cat: L.cat || 0 }, stock = { ...(L?.f.stock || {}), ...(ch.qty || {}) };
-  const start = { name: was.name || args.get('name') || '', price: was.price == null ? '' : plain(was.price), barcode: was.barcode || clean(args.get('code')), cat: was.cat || +args.get('cat') || 0, vat: ch.vat ?? null, qty: {}, cost: ch.cost ? plain(ch.cost) : '', photo: null };
+  const start = { name: was.name || args.get('name') || '', price: was.price == null ? '' : plain(was.price), barcode: was.barcode || clean(args.get('code')), cat: was.cat || (tree.by.get(+args.get('cat'))?.kids.length === 0 ? +args.get('cat') : 0), vat: ch.vat ?? null, qty: {}, cost: ch.cost ? plain(ch.cost) : '', photo: null };
   const dkey = isNew ? 'new' : String(id), draft = load('sunsik-draft', null), back = draft && draft.key === dkey && !args.get('code') && !args.get('name') ? draft.v : null;
   const v = { ...start, ...(back || {}) }; let vatHand = v.vat != null, dirty = !!back, busy = false; const oldPic = isNew ? null : pics.get(id) || L.f.image;
   const touch = () => { dirty = true; store('sunsik-draft', { key: dkey, v }) || store('sunsik-draft', { key: dkey, v: { ...v, photo: null } }); };
@@ -288,46 +379,51 @@ async function formPage(id, args, live) {
 
   // photo
   const frame = h('div'), pickPhoto = async e => { const file = e.target.files[0]; e.target.value = ''; if (!file) return; say('photo'); let b; try { b = await createImageBitmap(file); } catch { say('photo', 'This file is not a photo.'); return; } v.photo = till(b).toDataURL('image/jpeg', 0.92); drawPhoto(); touch(); };
-  const drawPhoto = () => frame.replaceChildren(photo(v.photo || oldPic)), file = (cap, i, t) => h('label', { class: 'btn' }, h('input', { type: 'file', accept: 'image/*', capture: cap ? 'environment' : null, onchange: pickPhoto }), icon(i), t); drawPhoto();
-  const fPhoto = h('div', { class: 'wide', id: 'at-photo' }, h('div', { class: 'shot' }, frame, h('div', {}, file(true, 'cam', v.photo || oldPic ? 'New photo' : 'Take a photo'), file(false, 'img', 'From gallery'))), err('photo'));
+  const unpic = h('button', { type: 'button', class: 'btn red', onclick: () => { v.photo = null; drawPhoto(); touch(); } }, icon('x'), 'Remove this photo');
+  const drawPhoto = () => { frame.replaceChildren(photo(v.photo || oldPic)); unpic.hidden = !v.photo; }, file = (cap, i, t) => h('label', { class: 'btn' }, h('input', { type: 'file', accept: 'image/*', capture: cap ? 'environment' : null, onchange: pickPhoto }), icon(i), t); drawPhoto();
+  const fPhoto = h('div', { class: 'f', id: 'at-photo' }, h('span', { class: 'lab' }, 'Photo'), h('div', { class: 'shot' }, frame, h('div', {}, file(true, 'cam', oldPic ? 'New photo' : 'Take a photo'), file(false, 'img', 'From gallery'), unpic)), err('photo'));
 
   // barcode
   const code = h('input', { class: 'in', id: 'x-code', inputmode: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'Scan or type', value: v.barcode });
   const lookCode = () => { const c = clean(code.value), o = c && byCode.get(codeKey(c)); say('code'); code.classList.remove('bad'); if (!c) return true;
+    if (/^\d{6,}\D+\d{6,}$/.test(c)) { say('code', 'These are two barcodes. Keep only one.'); code.classList.add('bad'); return false; }
     if (checkCode(c) === 'bad') { say('code', 'A barcode only has numbers and letters.'); code.classList.add('bad'); return false; }
     if (o && o.id !== id) { code.classList.add('bad'); say('code', o.archived ? 'An archived product has this barcode: ' : 'Another product has this barcode: ', h('button', { type: 'button', onclick: () => go('/p/' + o.id) }, o.name + ' (' + price(o.price) + ')'), o.archived ? '. Open it to bring it back.' : ''); return false; }
     if (checkCode(c) === 'digit') say('code', 'Check the numbers: the last one does not fit a shop barcode.'); return true; };
-  const setCode = c => { code.value = v.barcode = clean(c); touch(); lookCode(); };
-  code.oninput = () => { v.barcode = clean(code.value); touch(); say('code'); code.classList.remove('bad'); }; code.onblur = () => { code.value = clean(code.value); lookCode(); };
-  const fCode = h('div', { class: 'f', id: 'at-code' }, h('label', { class: 'lab', for: 'x-code' }, 'Barcode ', h('i', {}, 'optional')), h('div', { class: 'pair' }, code, h('button', { type: 'button', class: 'btn pri', onclick: async () => { const c = await scanCamera(x => { const o = byCode.get(codeKey(x)); return o && o.id !== id ? 'Already on ' + o.name : ''; }); if (c) setCode(c); } }, icon('scan'), 'Scan')), err('code'));
+  const codeHint = h('p', { class: 'hint', role: 'status' }), setCode = c => { code.value = v.barcode = clean(c); touch(); lookCode(); };
+  code.oninput = () => { const c = clean(code.value), had = c !== code.value; if (had) code.value = c; v.barcode = c; touch(); say('code'); codeHint.textContent = had ? 'A barcode has no spaces, so the space was taken out.' : ''; code.classList.remove('bad'); }; code.onblur = () => { code.value = clean(code.value); lookCode(); };
+  const fCode = h('div', { class: 'f', id: 'at-code' }, h('label', { class: 'lab', for: 'x-code' }, 'Barcode ', h('i', {}, '(recommended)')), h('div', { class: 'pair' }, code, h('button', { type: 'button', class: 'btn pri', onclick: async () => { const c = await scanCamera(x => { const o = byCode.get(codeKey(x)); return o && o.id !== id ? 'Already on ' + o.name : ''; }); if (c) setCode(c); } }, icon('scan'), 'Scan')), codeHint, err('code'), h('p', { class: 'hint' }, h('button', { type: 'button', onclick: () => { const d = sheet([h('h2', {}, 'How to scan well'), scanTips(), h('ul', {}, ['Hold the phone still, about a hand away.', 'Turn the product if the light shines on the barcode.', 'If it is on a bag or a soft packet, make it flat with your fingers.', 'If it is torn, type the numbers under the bars.'].map(t => h('li', {}, t))), h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn big pri', onclick: () => d.close() }, 'OK'))]); } }, 'How to scan well')));
 
   // price
   const money = s => { const n = Number(String(s).trim().replace(/^rs\.?\s*/i, '').replace(/\s|,(?=\d{3}\b)/g, '').replace(',', '.')); return isFinite(n) && String(s).trim() ? n : NaN; };
-  const pr = h('input', { class: 'in', id: 'x-price', inputmode: 'decimal', autocomplete: 'off', placeholder: '725', value: v.price }), wasTxt = h('span'), fPrice = h('div', { class: 'f' }, h('label', { class: 'lab', for: 'x-price' }, 'Price in the shop'), h('div', { class: 'rs' }, pr, wasTxt), err('price'));
-  pr.oninput = () => { v.price = pr.value; say('price'); pr.classList.remove('bad'); touch(); hints(); };
+  const pr = h('input', { class: 'in', id: 'x-price', inputmode: 'decimal', autocomplete: 'off', placeholder: 'Example: 725', value: v.price }), wasTxt = h('span'), vatLine = h('p', { class: 'hint' }), sugPrice = h('div'), fPrice = h('div', { class: 'f' }, h('label', { class: 'lab', for: 'x-price' }, 'Price in the shop'), h('div', { class: 'rs' }, pr, wasTxt), err('price'), vatLine, sugPrice);
+  pr.oninput = () => { v.price = pr.value; say('price'); pr.classList.remove('bad'); touch(); sugAt = sugPrice; hints(); };
 
   // name
-  const name = h('input', { class: 'in', id: 'x-name', autocomplete: 'off', placeholder: 'Bag 1234 (790)', value: v.name }), sug = h('div'), twin = h('div');
-  name.oninput = () => { v.name = name.value; say('name'); name.classList.remove('bad'); touch(); hints(); };
+  const name = h('input', { class: 'in', id: 'x-name', autocomplete: 'off', placeholder: 'Example: Bag 1234 (790)', autocapitalize: 'words', value: v.name }), sug = h('div'), twin = h('div');
+  let sugAt = sug;   // the suggestion shows under the box she is typing in, so nothing above moves
+  capWords(name, () => { if (v.name === name.value) return; v.name = name.value; say('name'); name.classList.remove('bad'); touch(); sugAt = sug; hints(); });
   const twins = () => { const n = v.name.trim().toLowerCase(), b = bagCode(v.name); return n.length < 3 ? [] : all.filter(o => o.id !== id && !o.copy && (o.low === n || (b && b.length > 1 && bagCode(o.name) === b))).slice(0, 3); };
+  const drawVat = now => { const ok = now > 0, net = Math.round(now / 1.15 * 100) / 100; vatLine.textContent = ok && v.vat ? 'VAT is worked out for you: ' + net.toFixed(2) + ' + ' + (now - net).toFixed(2) + ' VAT = ' + price(now) + '.' : ok && v.vat === false ? 'No VAT on this one. The customer pays ' + price(now) + '.' : 'Type the price the customer pays. VAT is worked out for you.'; };
   const hints = () => {
     const now = money(pr.value); wasTxt.textContent = !isNew && Math.abs(now - was.price) > 0.02 ? 'was ' + price(was.price) : '';
     const byPrice = !isNew && newPriceName(v.name, was.price, now), t = byPrice || (v.name.trim().length > 2 && v.name !== okName && (isNew || v.name !== was.name) ? tidy(v.name, now) : null);
-    sug.replaceChildren(...(t && t !== v.name ? [h('div', { class: 'sug' }, h('span', {}, byPrice ? 'The price changed. New name:' : 'Our way of writing it:', h('b', {}, t)), h('button', { type: 'button', class: 'btn', onclick: () => { name.value = v.name = okName = t; touch(); hints(); } }, 'Use this'))] : []));
+    drawVat(now); (sugAt === sug ? sugPrice : sug).replaceChildren(); sugAt.replaceChildren(...(t && t !== v.name ? [h('div', { class: 'sug' }, h('span', {}, byPrice ? 'The price changed. Suggestion for the name:' : 'Suggestion for the name:', h('b', {}, t)), h('button', { type: 'button', class: 'btn', onclick: () => { name.value = v.name = okName = t; touch(); hints(); } }, 'Use this'))] : []));
     const tw = (isNew || v.name !== was.name) ? twins() : []; twin.replaceChildren(...tw.map(o => h('p', { class: 'hint' }, 'Already there: ', h('button', { type: 'button', onclick: () => go('/p/' + o.id) }, o.name + ', ' + price(o.price) + (o.archived ? ' (archived)' : '')))));
   };
   const fName = h('div', { class: 'f' }, h('label', { class: 'lab', for: 'x-name' }, 'Name'), name, sug, twin, err('name'));
 
   // category and VAT
-  const catBtn = h('button', { type: 'button', class: 'in', 'aria-label': 'Choose the category', onclick: async () => { const c = await chooseCat(); if (!c) return; v.cat = c; catBtn.classList.remove('bad'); say('cat'); if (!vatHand) v.vat = guessVat(tree.by.get(c)); touch(); drawCat(); } });
+  const noCat = h('button', { type: 'button', class: 'btn', 'aria-label': 'Clear the category', onclick: () => { v.cat = 0; if (!vatHand) v.vat = null; touch(); drawCat(); } }, icon('x'));
+  const catBtn = h('button', { type: 'button', class: 'in', 'aria-label': 'Choose the category', onclick: async () => { const c = await chooseCat({ start: v.cat || +args.get('cat') || 0 }); if (!c) return; v.cat = c; catBtn.classList.remove('bad'); say('cat'); if (!vatHand) v.vat = guessVat(tree.by.get(c)); touch(); drawCat(); } });
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'VAT 15%' }), vatHint = h('p', { class: 'hint' });
   const drawCat = () => {
-    const n = tree.by.get(v.cat); catBtn.replaceChildren(n ? h('span', {}, n.path) : h('span', { class: 'none' }, 'Choose'), icon('right'));
+    const n = tree.by.get(v.cat); noCat.hidden = !n; drawVat(money(pr.value)); catBtn.replaceChildren(n ? h('span', {}, n.path) : h('span', { class: 'none' }, 'Choose'), icon('right'));
     seg.replaceChildren(...[[false, 'No'], [true, 'Yes']].map(([x, t]) => h('button', { type: 'button', 'aria-pressed': String(v.vat === x), onclick: () => { v.vat = x; vatHand = true; say('vat'); touch(); drawCat(); } }, t)));
-    const g = guessVat(n); vatHint.textContent = !isNew && v.vat == null ? 'The real version shows what Odoo has now.' : n && g != null ? n.top + (g ? ': usually with VAT.' : ': usually no VAT.') + ' The shop price does not change.' : 'The shop price does not change.';
+    const g = guessVat(n); vatHint.textContent = !isNew && v.vat == null ? 'The real version shows what Odoo has now.' : n && g != null ? n.top + (g ? ': usually with VAT.' : ': usually no VAT.') + ' Tap to change it.' : 'You choose Yes or No, the site does the calculation.';
   };
   if (isNew && v.cat && !vatHand) v.vat = guessVat(tree.by.get(v.cat));
-  const fCat = h('div', { class: 'f' }, h('span', { class: 'lab' }, 'Category'), catBtn, err('cat')), fVat = h('div', { class: 'f' }, h('span', { class: 'lab' }, 'VAT 15%'), seg, vatHint, err('vat'));
+  const fCat = h('div', { class: 'f' }, h('span', { class: 'lab' }, 'Category'), h('div', { class: 'pair' }, catBtn, noCat), err('cat')), fVat = h('div', { class: 'f' }, h('span', { class: 'lab' }, 'VAT 15%'), seg, vatHint, err('vat'));
 
   // quantity and cost
   const fQty = h('div', { class: 'f', id: 'at-qty' }, h('span', { class: 'lab' }, 'Quantity ', h('i', {}, isNew ? 'optional' : 'fill in only the shops you counted')), h('div', { class: 'card flat' }, h('div', { class: 'q h' }, h('span', {}, 'Shop'), h('span', {}, isNew ? '' : 'In Odoo'), h('span', {}, isNew ? 'Quantity' : 'Counted')),
@@ -351,27 +447,35 @@ async function formPage(id, args, live) {
     if (w.length && !await ask('Please check', w, 'Save')) return;
     busy = true; saveBtn.disabled = true; saveBtn.textContent = 'Saving\u2026'; bad.hidden = true;
     try { await rpc('search_pics', { p_ids: [] }); }   // the trial only asks: is there internet? The real Save writes to Odoo and reads it back.
-    catch (x) { bad.replaceChildren(h('b', {}, 'Not saved yet.'), ' ' + (x.status === 0 ? 'There is no internet.' : x.message) + ' What you typed is kept on this phone. Press Try again when the internet is back.'); bad.hidden = false; busy = false; saveBtn.disabled = false; saveBtn.textContent = 'Try again'; return; }
+    catch (x) { $('toast').classList.remove('on'); bad.replaceChildren(h('b', {}, 'Oops, not saved yet.'), ' What you typed is kept on this phone.', h('ul', {}, why(x)[1].filter(t => !/opens by itself/.test(t)).map(t => h('li', {}, t))), x.status > 0 ? errCode(x) : ''); bad.hidden = false; busy = false; saveBtn.disabled = false; saveBtn.textContent = 'Try again'; return; }
     const qty = Object.fromEntries(Object.entries(v.qty).map(([k, x]) => [k, +x])), node = tree.by.get(v.cat), says = [];
     if (isNew || n !== was.name) says.push('Name: ' + n); if (isNew || Math.abs(now - was.price) > 0.02) says.push('Price: ' + (isNew ? '' : price(was.price) + ' \u2192 ') + price(now) + (v.vat ? ' (' + (now / 1.15).toFixed(2) + ' + 15% VAT)' : ''));
-    if (v.barcode !== was.barcode) says.push('Barcode: ' + (v.barcode || 'taken off')); if (node && v.cat !== was.cat) says.push('Category: ' + node.path); if (v.vat != null && v.vat !== (ch.vat ?? null)) says.push('VAT: ' + (v.vat ? '15%' : 'none')); if (v.photo) says.push('Photo: sharp, in our format');
+    if (v.barcode !== was.barcode) says.push('Barcode: ' + (v.barcode || 'taken off')); if (!v.cat && was.cat) says.push('Category: taken off'); if (node && v.cat !== was.cat) says.push('Category: ' + node.path); if (v.vat != null && v.vat !== (ch.vat ?? null)) says.push('VAT: ' + (v.vat ? '15%' : 'none')); if (v.photo) says.push('Photo: sharp, in our format');
     for (const [k, x] of Object.entries(qty)) says.push('Stock ' + SHOPS[k] + ': ' + (isNew ? '' : num(stock[k] || 0) + ' \u2192 ') + num(x)); if (c > 0 && c !== ch.cost) says.push('Cost price: ' + price(c));
     if (!says.length) { store('sunsik-draft', null); toast('Nothing was changed.'); leave(); return; }
-    const all4 = { ...(ch.qty || {}), ...qty }, change = { name: n, price: now, barcode: v.barcode, ...(v.cat && { cat: v.cat }), ...(v.vat != null && { vat: v.vat }), ...(v.photo && { photo: v.photo }), ...(c > 0 && { cost: c }), ...(Object.keys(all4).length && { qty: all4, qtyWas: { ...Object.fromEntries(Object.keys(all4).map(k => [k, L?.f.stock?.[k] || 0])) } }) };
+    const all4 = { ...(ch.qty || {}), ...qty }, change = { name: n, price: now, barcode: v.barcode, ...(v.cat && { cat: v.cat, catWas: ch.catWas ?? (isNew ? 0 : was.cat) }), ...(v.vat != null && { vat: v.vat }), ...(v.photo && { photo: v.photo }), ...(c > 0 && { cost: c }), ...(Object.keys(all4).length && { qty: all4, qtyWas: { ...Object.fromEntries(Object.keys(all4).map(k => [k, L?.f.stock?.[k] || 0])) } }) };
     let to = id; if (isNew) { to = -(mine.next++); mine.made.unshift({ id: to }); } store('sunsik-draft', null); note(to, change, says); done(to);
   }
-  const f = h('form', { novalidate: true, onsubmit: save }, h('div', { class: 'form' }, fPhoto, fCode, fPrice, fName, fCat, fVat, fCost, fQty, end), h('div', { class: 'bar' }, bad, saveBtn));
+  const f = h('form', { novalidate: true, onsubmit: save }, h('div', { class: 'form' }, fCode, fPhoto, fName, fPrice, fCat, fVat, fQty, fCost, end), h('div', { class: 'bar' }, bad, saveBtn));
   f.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); e.target.blur(); } };   // Enter never saves by accident
   view.replaceChildren(h('div', { class: 'top' }, h('button', { type: 'button', class: 'back', onclick: async () => { if (dirty && !await ask('Leave without saving?', ['What you typed will be lost.'], 'Leave', 'Stay here', true)) return; store('sunsik-draft', null); leave(); } }, icon('left'), 'Cancel')), h('h1', {}, isNew ? 'Add product' : 'Edit product'),
     back ? h('div', { class: 'note' }, 'What you typed last time is still here.', h('button', { type: 'button', class: 'btn', onclick: () => { store('sunsik-draft', null); draw(); } }, 'Start again')) : '', f);
   drawCat(); hints(); if (v.barcode && v.barcode !== was.barcode) lookCode(); form = { setCode };
   const at = args.get('at'); if (at) setTimeout(() => { const x = $('at-' + at); if (!x || !live()) return; x.scrollIntoView({ block: 'center' }); if (at === 'qty') x.querySelector('input')?.focus({ preventScroll: true }); }, 50);
 }
-function chooseCat() {
+// Choose a category step by step: a category with sub-categories opens; only the last level can be chosen (any = a filter: every level, and "All").
+function chooseCat({ any = false, start = 0 } = {}) {
   return new Promise(ok => {
-    let pick = null; const flat = []; const walk = n => { flat.push(n); n.kids.forEach(walk); }; tree.tops.forEach(walk); const rows = h('div'), inp = h('input', { class: 'in', placeholder: 'Type a few letters', 'aria-label': 'Find a category', autocomplete: 'off' });
-    const show = () => { const w = inp.value.toLowerCase().split(/\s+/).filter(Boolean); rows.replaceChildren(...flat.filter(n => w.every(x => n.path.toLowerCase().includes(x))).map(n => { const up = n.path.split(' \u203a ').slice(0, -1).join(' \u203a '); return h('button', { type: 'button', class: 'catrow', onclick: () => { pick = n.id; d.close(); } }, n.name, up && h('small', {}, up)); })); if (!rows.children.length) rows.append(h('p', { class: 'empty soft' }, 'No category with that name.')); };
-    inp.oninput = show; show(); const d = sheet([h('h2', {}, 'Category'), h('div', { class: 'f' }, inp), rows], 'tall'); d.addEventListener('close', () => ok(pick));
+    let pick = null, at = tree.by.get(start) || null; if (at && !at.kids.length) at = tree.by.get(at.parent) || null;
+    const flat = []; const walk = n => { flat.push(n); n.kids.forEach(walk); }; tree.tops.forEach(walk);
+    const head = h('div', { class: 'top' }), rows = h('div'), inp = h('input', { class: 'in', type: 'search', placeholder: 'Search a category', 'aria-label': 'Search a category', autocomplete: 'off' }), take = id => { pick = id; d.close(); };
+    const row = (n, full) => { const open = n.kids.length && !full; return h('button', { type: 'button', class: 'row two', onclick: () => open ? (at = n, show(), d.scrollTop = 0) : take(n.id) }, catPic(n), h('span', {}, h('strong', {}, n.name), full && n.parent ? h('small', {}, 'In ' + n.path.split(' \u203a ').slice(0, -1).join(' \u203a ')) : open ? h('small', {}, 'Open to choose') : ''), h('b'), open ? icon('right') : ''); };
+    const show = () => {
+      const w = inp.value.toLowerCase().split(/\s+/).filter(Boolean); head.replaceChildren(at && !w.length ? h('button', { type: 'button', class: 'back', onclick: () => { at = tree.by.get(at.parent) || null; show(); } }, icon('left'), 'Back') : '', h('h2', {}, at && !w.length ? at.name : 'Choose a category'));
+      if (w.length) { const m = flat.filter(n => (any || !n.kids.length) && w.every(x => n.path.toLowerCase().includes(x))); rows.replaceChildren(...(m.length ? m.map(n => row(n, true)) : [h('p', { class: 'empty soft' }, 'No category with that name.')])); return; }
+      rows.replaceChildren(any && !at ? h('button', { type: 'button', class: 'catrow', onclick: () => take(0) }, 'All categories') : any && at ? h('button', { type: 'button', class: 'catrow', onclick: () => take(at.id) }, 'All of ' + at.name) : '', ...(at ? at.kids : tree.tops).map(n => row(n)));
+    };
+    inp.oninput = show; const d = sheet([head, inp, rows], 'tall'); show(); d.addEventListener('close', () => ok(pick));
   });
 }
 
@@ -379,4 +483,4 @@ function chooseCat() {
 onUsbScan(code => { if (document.querySelector('dialog[open]')) return; if (form) { form.setCode(code); toast('Barcode ' + code); } else if (ready) openCode(code); });
 addEventListener('pointerdown', readySound, { once: true });
 addEventListener('storage', e => { if (e.key === 'sunsik') { session = load('sunsik', null); draw(); } });
-draw();
+netBar(); draw();

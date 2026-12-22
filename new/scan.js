@@ -17,9 +17,9 @@ let audio = null;
 export function readySound() { try { audio ||= new AudioContext(); if (audio.state === 'suspended') audio.resume(); } catch { /* no sound on this device */ } }
 export function beep() {
   try { navigator.vibrate?.(70); } catch { /* no vibration */ }
-  if (!audio) return; const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
-  o.type = 'square'; o.frequency.value = 1850; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.008); g.gain.setValueAtTime(0.22, t + 0.1); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
-  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.15);
+  if (!audio) return; const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();   // as loud as a web page can be, at the pitch a phone speaker plays best
+  o.type = 'square'; o.frequency.value = 2700; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 0.004); g.gain.setValueAtTime(1, t + 0.19); g.gain.linearRampToValueAtTime(0, t + 0.21);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.22);
 }
 
 let reader = null;
@@ -28,6 +28,12 @@ async function makeReader() {
   await new Promise((ok, no) => { if (window.BarcodeDetectionAPI) return ok(); const s = document.createElement('script'); s.src = new URL('vendor/barcode-detector.js', import.meta.url); s.onload = ok; s.onerror = () => no(new Error('The scanner did not load. Type the code instead.')); document.head.append(s); });
   const api = window.BarcodeDetectionAPI; api.prepareZXingModule({ overrides: { locateFile: (p, prefix) => p.endsWith('.wasm') ? new URL('vendor/zxing_reader.wasm', import.meta.url).href : prefix + p } });
   return { name: 'zxing', d: new api.BarcodeDetector({ formats: FORMATS }) };
+}
+// Three small drawings: whole and flat = good, cut or folded = not good.
+export function scanTips() {
+  const d = document.createElement('div'); d.className = 'tips'; const bars = 'M12 12v22M16 12v22M21 12v22M24 12v22M29 12v22M34 12v22M37 12v22M42 12v22M47 12v22M51 12v22';
+  const tip = (ok, text, art) => `<div class="${ok ? 'yes' : 'no'}"><svg viewBox="0 0 64 46" aria-hidden="true">${art}</svg><b>${ok ? 'Good' : 'Not good'}</b><span>${text}</span></div>`;
+  d.innerHTML = tip(true, 'All the bars show', `<rect x="4" y="5" width="56" height="36" rx="3"/><path d="${bars}"/>`) + tip(false, 'Half is hidden', `<rect x="4" y="5" width="56" height="36" rx="3"/><path d="M12 12v22M16 12v22M21 12v22M24 12v22M29 12v22"/><path class="fill" d="M34 3h28v40H30z"/>`) + tip(false, 'Folded or creased', '<path d="M4 8l18-4 18 9 20-6v32l-20 6-18-9-18 4z"/><path d="M11 12v21M15 11v21M19 10v21M27 13v20M31 15v20M35 17v20M45 18v18M50 16v18M55 15v18"/>'); return d;
 }
 const icon = id => `<svg aria-hidden="true"><use href="#i-${id}"/></svg>`;
 
@@ -38,6 +44,7 @@ export function scanCamera(nameOf = () => '') {
     const dlg = document.createElement('dialog'); dlg.className = 'scan'; dlg.setAttribute('aria-label', 'Scan a barcode');
     dlg.innerHTML = `<video playsinline muted></video><div class="frame"></div><div class="flash"></div><header><button class="round x" type="button" aria-label="Close">${icon('x')}</button><button class="round light" type="button" aria-label="Light" aria-pressed="false" hidden>${icon('light')}</button></header>
       <p class="say" role="status">Opening the camera…</p><form><input class="in" inputmode="numeric" autocomplete="off" placeholder="Or type the code" aria-label="Type the code"><button class="btn">OK</button></form>`;
+    const tips = scanTips(); dlg.querySelector('form').before(tips);
     document.body.append(dlg); dlg.showModal(); dlg.querySelector('.x').focus();
     const video = dlg.querySelector('video'), say = dlg.querySelector('.say'), light = dlg.querySelector('.light'), form = dlg.querySelector('form'); let stream = null, over = false, last = '', times = 0, misses = 0;
     const end = code => { if (over) return; over = true; stream?.getTracks().forEach(t => t.stop()); dlg.close(); dlg.remove(); done(code); };
@@ -48,7 +55,7 @@ export function scanCamera(nameOf = () => '') {
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error('No camera here. Type the code below.');
         [stream, reader] = await Promise.all([
-          navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } }).catch(e => { throw new Error(e.name === 'NotAllowedError' ? 'The camera is blocked. Allow it for this page, or type the code below.' : 'The camera did not open. Type the code below.'); }),
+          navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } }).catch(e => { throw new Error(e.name === 'NotAllowedError' ? 'The camera is blocked. Tap the sign left of the page address, then Permissions, then Camera, then Allow. Or type the code below.' : 'Oops, the camera did not open. Close other apps that use the camera and try again, or type the code below.'); }),
           reader || makeReader()]);
         if (over) { stream.getTracks().forEach(t => t.stop()); return; }
         video.srcObject = stream; await video.play(); say.textContent = 'Put the barcode in the box';
